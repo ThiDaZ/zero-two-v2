@@ -1,0 +1,61 @@
+# Zero Two V2
+
+A Discord AI chat bot with Zero Two's personality (*Darling in the FranXX*). Each member gets their own memory and a relationship meter, and there's a web admin.
+
+## Stack
+- **Monorepo:** pnpm workspaces + Turborepo
+- **Bot:** Node + TypeScript + discord.js v14 (`apps/bot`)
+- **Admin:** Next.js 16 (full-stack, server actions) + Ant Design 6 (`apps/admin`)
+- **DB:** Postgres on Neon, using Drizzle ORM (`packages/db`)
+- **AI:** Gemma (`gemma-3-27b-it`) via the Gemini API, behind a swappable provider (`packages/ai`)
+
+```
+apps/
+  bot/        discord.js bot: events/, commands/ (/relationship, /forget)
+  admin/      Next.js admin: members, memories, affection, persona preview
+packages/
+  db/         Drizzle schema, Postgres client, migrations (drizzle/)
+  core/       relationship meter + memory service (shared by bot & admin)
+  ai/         persona, prompt builder, model-output parser, providers/
+  config/     shared tsconfig + root .env loader
+```
+
+## Setup
+1. **Install:** `pnpm install`
+2. **Env:** `cp .env.example .env`, then fill in:
+   - `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_GUILD_ID`. In the Discord Developer Portal → Bot, enable the **Message Content Intent**.
+   - `GEMINI_API_KEY` from https://aistudio.google.com/apikey
+   - `DATABASE_URL`: Neon → your project → Connect → connection string
+   - `ADMIN_PASSWORD`: the admin stays locked until this is set
+3. **Database:** `pnpm db:migrate`
+4. **Slash commands:** `pnpm commands:deploy` (registers them instantly to `DISCORD_GUILD_ID`)
+5. **Run:** `pnpm dev` starts the bot and the admin (http://localhost:3100). Use `pnpm dev:bot` or `pnpm dev:admin` for just one.
+
+Invite the bot with the `bot` + `applications.commands` scopes and the Send Messages / Read Message History permissions.
+
+## How she replies
+- She answers when @mentioned, when someone replies to her, or on every message in `BOT_CHANNEL_IDS`.
+- Each prompt contains: persona + rules + example dialogues, the member's relationship stage, remembered facts, the last 15 messages, and the new message.
+- The model returns `{reply, delta, fact}`. The `delta` is **clamped to ±5 in code**, so prompt tricks can't jump stages. Every change is logged in `relationship_events`.
+
+| Score | Stage |
+|---|---|
+| -100 to -50 | 💢 Hates you |
+| -49 to 10 | 😐 Stranger |
+| 11 to 50 | 😊 Friendly |
+| 51 to 85 | 💕 Close |
+| 86 to 100 | 💗 Darling |
+
+## Scripts
+| Command | What it does |
+|---|---|
+| `pnpm dev` | bot + admin in watch mode |
+| `pnpm typecheck` / `pnpm test` / `pnpm build` | all workspaces via Turborepo |
+| `pnpm db:generate` | new migration after editing `packages/db/src/schema.ts` |
+| `pnpm db:migrate` / `pnpm db:studio` | apply migrations / browse data |
+
+## Later (not in MVP)
+- Discord OAuth login for the admin (replaces basic auth)
+- Persona editing from the admin
+- RAG (`pgvector`) once lore or per-user memories get large
+- Fine-tuned Gemma (LoRA) served from an HF Inference Endpoint or Ollama: add a provider in `packages/ai/src/providers/`

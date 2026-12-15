@@ -1,0 +1,25 @@
+{
+  "name": "zero-two-v2",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:bot": "turbo run dev --filter=@zt/bot",
+    "dev:admin": "turbo run dev --filter=@zt/admin",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:generate": "pnpm --filter @zt/db db:generate",
+    "db:migrate": "pnpm --filter @zt/db db:migrate",
+    "db:studio": "pnpm --filter @zt/db db:studio",
+    "commands:deploy": "pnpm --filter @zt/bot commands:deploy"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.14",
+    "typescript": "^7.0.2"
+  }
+}

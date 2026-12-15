@@ -1,0 +1,17 @@
+import { buildPrompt, CHARACTER_NAME } from "@zt/ai";
+import { STAGES } from "@zt/core/relationship";
+import { PersonaView } from "./PersonaView";
+
+/** Read-only view of the persona and stage rules. Editing comes later. */
+export default function PersonaPage() {
+  const preview = buildPrompt({
+    speakerName: "ExampleUser",
+    stage: STAGES[2]!,
+    score: 25,
+    facts: ["Has a cat named Mochi"],
+    history: [],
+    message: "hey zero two, what are you doing?",
+  });
+
+  return <PersonaView name={CHARACTER_NAME} preview={preview} />;
+}

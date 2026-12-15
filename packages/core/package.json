@@ -1,0 +1,25 @@
+{
+  "name": "@zt/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./relationship": "./src/relationship.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@zt/db": "workspace:*"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/node": "^26.6.12",
+    "@zt/config": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { FALLBACK_REPLY, parseModelOutput } from "./parse";
+
+describe("parseModelOutput", () => {
+  it("parses clean JSON", () => {
+    const r = parseModelOutput('{"reply":"Hmm? Tasty~","delta":2,"fact":null}');
+    expect(r).toEqual({ reply: "Hmm? Tasty~", delta: 2, fact: null, structured: true });
+  });
+
+  it("handles code fences and chatter", () => {
+    const r = parseModelOutput('Sure!\n```json\n{"reply":"hi","delta":-1,"fact":"Likes cats"}\n```');
+    expect(r.reply).toBe("hi");
+    expect(r.delta).toBe(-1);
+    expect(r.fact).toBe("Likes cats");
+  });
+
+  it("clamps out-of-range deltas from prompt injection", () => {
+    expect(parseModelOutput('{"reply":"ok","delta":100}').delta).toBe(5);
+    expect(parseModelOutput('{"reply":"ok","delta":"lots"}').delta).toBe(0);
+  });
+
+  it("treats the string 'null' fact as no fact", () => {
+    expect(parseModelOutput('{"reply":"ok","delta":0,"fact":"null"}').fact).toBeNull();
+  });
+
+  it("falls back to raw text with no score change", () => {
+    const r = parseModelOutput("Darling~ you're late.");
+    expect(r).toEqual({ reply: "Darling~ you're late.", delta: 0, fact: null, structured: false });
+  });
+
+  it("never returns an empty reply or leaks broken JSON", () => {
+    expect(parseModelOutput("").reply).toBe(FALLBACK_REPLY);
+    const r = parseModelOutput('{"reply":"","delta":3}');
+    expect(r.delta).toBe(0);
+    expect(r.reply).toBe(FALLBACK_REPLY);
+  });
+
+  it("truncates to Discord's limit", () => {
+    const r = parseModelOutput(JSON.stringify({ reply: "a".repeat(3000), delta: 0 }));
+    expect(r.reply.length).toBeLessThanOrEqual(1900);
+  });
+});
