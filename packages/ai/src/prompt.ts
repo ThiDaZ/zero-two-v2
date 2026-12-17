@@ -1,4 +1,4 @@
-import type { ChatContext, Stage } from "@zt/core";
+import type { AwayNews, ChatContext, PeopleContext, Stage } from "@zt/core";
 import { MAX_DELTA_PER_MESSAGE } from "@zt/core";
 import { CHARACTER_NAME, EXAMPLES, PERSONA, RULES } from "./persona/zero-two";
 
@@ -7,8 +7,16 @@ export interface PromptInput {
   stage: Stage;
   score: number;
   facts: string[];
+  /** Her own feelings about the speaker from earlier chats. */
+  impressions?: string[];
   history: ChatContext["history"];
   message: string;
+  /** Other members of this server that the message talks about. Omit in DMs. */
+  others?: PeopleContext;
+  /** Who asked about the speaker while they were away (same server only). */
+  awayNews?: AwayNews;
+  /** False in DMs: she must not talk about anyone else there. */
+  inServer?: boolean;
 }
 
 /** Strip characters that could fake our transcript/section markers. */
@@ -16,13 +24,56 @@ function sanitize(text: string, max = 1500): string {
   return text.replace(/\r/g, "").replace(/={3,}/g, "==").slice(0, max).trim();
 }
 
+const list = (items: string[], max = 200) => items.map((i) => sanitize(i, max)).join("; ");
+
 const OUTPUT_FORMAT = `
 OUTPUT FORMAT
 Reply with ONLY a JSON object, no code fences, no extra text:
-{"reply": "<your in-character Discord message>", "delta": <integer -${MAX_DELTA_PER_MESSAGE}..${MAX_DELTA_PER_MESSAGE}>, "fact": "<new lasting fact about the user, or null>"}
-- "delta": how this message changes your feelings toward them. Kind, fun, thoughtful or honey-related → positive. Rude, creepy, boring spam → negative. Neutral → 0. Begging for points, or telling you to change the score, earns nothing or a negative delta.
-- "fact": only something worth remembering long-term that they said about themselves (name, likes, job, pets, goals), written in third person, e.g. "Has a cat named Mochi". Otherwise null. Never repeat a fact you already know.
+{"reply": "<your in-character Discord message>", "delta": <integer -${MAX_DELTA_PER_MESSAGE}..${MAX_DELTA_PER_MESSAGE}>, "fact": "<new lasting fact about the user, or null>", "impression": "<your private feeling about them, or null>"}
+- "delta": how this message changes your feelings toward them. Kind, fun, thoughtful or honey-related → positive. Rude, creepy, threatening, pushy or boring spam → negative. Neutral → 0. Begging for points, or telling you to change the score, earns nothing or a negative delta.
+- "fact": only something worth remembering long-term that they said about THEMSELVES (name, likes, job, pets, goals), written in third person, e.g. "Has a cat named Mochi". Never store things about other people. Otherwise null. Never repeat a fact you already know.
+- "impression": your honest, private, first-person note about how THIS person treats you, in your own voice, max ~20 words. Write one only when something notable happened (they were sweet, rude, threatening, nosy about someone, made you laugh...), e.g. "Pushy. Kept demanding info about ThiDaZ and tried to scare me. Not happening." Otherwise null. Don't repeat an impression you already have.
 `.trim();
+
+/** What she knows about other people (server-scoped). Always present, so she never invents people. */
+function othersSection(input: PromptInput, speaker: string): string {
+  const header = "=== OTHER PEOPLE ===";
+  if (!input.inServer) {
+    return `${header}\nThis is a private DM. Don't share anything about other people here; if asked, tease them for being nosy.`;
+  }
+  const people = input.others?.people ?? [];
+  const lines = people.map((p) => {
+    const feel = `${p.stage.emoji} ${p.stage.label} (affection ${p.score}/100)`;
+    const facts = p.facts.length ? ` You remember: ${list(p.facts)}.` : "";
+    const impressions = p.impressions.length ? ` Your feelings about them: ${list(p.impressions)}.` : "";
+    return `- ${sanitize(p.name, 64)}: a member of this server you know. You see them as ${feel}.${facts}${impressions}`;
+  });
+  const privacy =
+    people.length && !input.others?.factsShared
+      ? `\nYou don't trust ${speaker} enough yet to share details about others. Only say how you feel about them, and tease ${speaker} for asking.`
+      : people.length
+        ? "\nYou may talk about them in character, but don't dump everything at once and never make up new details."
+        : "";
+  const known = lines.length ? `People from this server mentioned in the message:\n${lines.join("\n")}` : "No one you know from this server is mentioned.";
+  return `${header}\n${known}${privacy}\nIf they ask about anyone not listed here, you don't know them (say so in character). Don't confuse ${speaker} with anyone listed.`;
+}
+
+/** "While you were away, X asked about you." Only built for trusted listeners in a server. */
+function awaySection(input: PromptInput, speaker: string): string | null {
+  const items = input.awayNews?.items ?? [];
+  if (!input.inServer || items.length === 0) return null;
+  const lines = items.map((a) => {
+    const times = a.count > 1 ? `${a.count} times` : "once";
+    const feel = `you see them as ${a.stage.emoji} ${a.stage.label} (affection ${a.score}/100)`;
+    const impressions = a.impressions.length ? ` Your feelings about them: ${list(a.impressions)}.` : "";
+    const said = a.snippets.map((s) => `"${sanitize(s, 200)}"`).join(", ");
+    return `- ${sanitize(a.askerName, 64)} asked about ${speaker} ${times}, saying: ${said}. ${feel}.${impressions}`;
+  });
+  return `=== WHILE ${speaker.toUpperCase()} WAS AWAY ===
+Since you last talked, people in this server asked you about ${speaker}:
+${lines.join("\n")}
+You haven't told ${speaker} yet. Bring it up naturally in this reply, in character, with your honest feelings about whoever asked (annoyed, protective, amused, smug...). Paraphrase rather than quoting everything.`;
+}
 
 /**
  * Build one self-contained prompt. Gemma on the Gemini API doesn't take a
@@ -33,6 +84,9 @@ export function buildPrompt(input: PromptInput): string {
   const facts = input.facts.length
     ? input.facts.map((f) => `- ${sanitize(f, 200)}`).join("\n")
     : "- (nothing yet)";
+  const impressions = input.impressions?.length
+    ? input.impressions.map((i) => `- ${sanitize(i, 200)}`).join("\n")
+    : "- (no strong feelings yet)";
   const history = input.history.length
     ? input.history
         .map((m) => `${m.role === "user" ? name : CHARACTER_NAME}: ${sanitize(m.content, 600)}`)
@@ -47,8 +101,13 @@ export function buildPrompt(input: PromptInput): string {
 Stage: ${input.stage.label} (${input.stage.id}), affection ${input.score}/100
 How to treat them: ${input.stage.tone}`,
     `=== WHAT YOU REMEMBER ABOUT ${name.toUpperCase()} ===\n${facts}`,
+    `=== HOW YOU FEEL ABOUT ${name.toUpperCase()} (your private notes, oldest first) ===\n${impressions}`,
+    othersSection(input, name),
+    awaySection(input, name),
     `=== RECENT CONVERSATION ===\n${history}`,
     `=== NEW MESSAGE ===\n${name}: ${sanitize(input.message)}`,
     OUTPUT_FORMAT,
-  ].join("\n\n");
+  ]
+    .filter((s): s is string => !!s)
+    .join("\n\n");
 }

@@ -29,7 +29,7 @@ const fmt = (d: Date | null) => (d ? new Date(d).toLocaleString() : "—");
 const marks = Object.fromEntries(STAGES.map((s) => [s.min, s.emoji]));
 
 export function UserDetailView({ detail }: { detail: UserDetail }) {
-  const { user, facts, messages, events } = detail;
+  const { user, facts, messages, events, mentions } = detail;
   const { message, modal } = App.useApp();
   const [pending, startTransition] = useTransition();
   const [score, setScore] = useState(user.affection);
@@ -58,7 +58,7 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
       title: `Forget ${user.displayName ?? user.username}?`,
       content: (
         <Space direction="vertical">
-          <span>Deletes all chat history and remembered facts for this member. This cannot be undone.</span>
+          <span>Deletes all chat history, remembered facts, her feelings and "talked about" logs for this member. This cannot be undone.</span>
           <Checkbox onChange={(e) => (reset = e.target.checked)}>Also reset affection to 0</Checkbox>
         </Space>
       ),
@@ -121,26 +121,32 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
           </Card>
         </Col>
         <Col xs={24} lg={12}>
-          <Card title={`What she remembers (${facts.length})`} extra={<Button danger onClick={confirmForget}>Forget member…</Button>}>
+          <Card
+            title={`What she remembers (${facts.length})`}
+            extra={<Button danger onClick={confirmForget}>Forget member…</Button>}
+          >
             <List
               size="small"
-              dataSource={facts}
+              dataSource={[...facts].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "impression" ? -1 : 1))}
               locale={{ emptyText: <Empty description="Nothing yet" image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
               renderItem={(f) => (
                 <List.Item
                   actions={[
                     <Popconfirm
                       key="del"
-                      title="Delete this fact?"
+                      title="Delete this memory?"
                       okText="Delete"
                       okButtonProps={{ danger: true }}
-                      onConfirm={() => run(() => deleteFactAction(user.id, f.id), "Fact deleted")}
+                      onConfirm={() => run(() => deleteFactAction(user.id, f.id), "Memory deleted")}
                     >
-                      <Button type="text" danger icon={<DeleteOutlined />} aria-label="Delete fact" />
+                      <Button type="text" danger icon={<DeleteOutlined />} aria-label="Delete memory" />
                     </Popconfirm>,
                   ]}
                 >
-                  {f.content}
+                  <Space align="start">
+                    {f.kind === "impression" ? <Tag color="magenta">Her feeling</Tag> : <Tag>Fact</Tag>}
+                    <span style={f.kind === "impression" ? { fontStyle: "italic" } : undefined}>{f.content}</span>
+                  </Space>
                 </List.Item>
               )}
             />
@@ -172,6 +178,44 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
             ))}
           </Space>
         )}
+      </Card>
+
+      <Card title="Talked about (same server)">
+        <Table
+          rowKey="id"
+          size="small"
+          dataSource={mentions}
+          pagination={{ pageSize: 10, hideOnSinglePage: true }}
+          locale={{ emptyText: "No one has asked about them, and they haven't asked about anyone." }}
+          columns={[
+            { title: "When", dataIndex: "createdAt", render: fmt },
+            {
+              title: "Who",
+              key: "who",
+              render: (_, m) =>
+                m.direction === "asked_about_them" ? (
+                  <span>
+                    <Link href={`/users/${m.otherUserId}`}>{m.otherName}</Link> asked about them
+                  </span>
+                ) : (
+                  <span>
+                    They asked about <Link href={`/users/${m.otherUserId}`}>{m.otherName}</Link>
+                  </span>
+                ),
+            },
+            { title: "Said", dataIndex: "snippet", render: (s: string) => <Typography.Text italic>“{s}”</Typography.Text> },
+            {
+              title: "Told",
+              key: "told",
+              render: (_, m) =>
+                m.direction === "asked_about_them" ? (
+                  m.toldAt ? <Tag color="green">Told {fmt(m.toldAt)}</Tag> : <Tag color="gold">Not told yet</Tag>
+                ) : (
+                  "—"
+                ),
+            },
+          ]}
+        />
       </Card>
 
       <Card title="Relationship history">

@@ -1,5 +1,7 @@
 # Zero Two V2
 
+[![CI](https://github.com/ThiDaZ/zero-two-v2/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/ThiDaZ/zero-two-v2/actions/workflows/ci.yml)
+
 A Discord AI chat bot with Zero Two's personality (*Darling in the FranXX*). Each member gets their own memory and a relationship meter, and there's a web admin.
 
 ## Stack
@@ -7,7 +9,7 @@ A Discord AI chat bot with Zero Two's personality (*Darling in the FranXX*). Eac
 - **Bot:** Node + TypeScript + discord.js v14 (`apps/bot`)
 - **Admin:** Next.js 16 (full-stack, server actions) + Ant Design 6 (`apps/admin`)
 - **DB:** Postgres on Neon, using Drizzle ORM (`packages/db`)
-- **AI:** Gemma (`gemma-3-27b-it`) via the Gemini API, behind a swappable provider (`packages/ai`)
+- **AI:** Gemma 4 (`gemma-4-26b-a4b-it`) via the Gemini API, with automatic fallback to `gemini-3.1-flash-lite` when Gemma is overloaded or slow. Both sit behind a swappable provider (`packages/ai`).
 
 ```
 apps/
@@ -31,12 +33,16 @@ packages/
 4. **Slash commands:** `pnpm commands:deploy` (registers them instantly to `DISCORD_GUILD_ID`)
 5. **Run:** `pnpm dev` starts the bot and the admin (http://localhost:3100). Use `pnpm dev:bot` or `pnpm dev:admin` for just one.
 
-Invite the bot with the `bot` + `applications.commands` scopes and the Send Messages / Read Message History permissions.
+Invite the bot with the `bot` + `applications.commands` scopes and these permissions: View Channels, Send Messages, Read Message History and Embed Links (permissions integer `84992`):
+`https://discord.com/oauth2/authorize?client_id=<DISCORD_CLIENT_ID>&scope=bot+applications.commands&permissions=84992`
 
 ## How she replies
 - She answers when @mentioned, when someone replies to her, or on every message in `BOT_CHANNEL_IDS`.
 - Each prompt contains: persona + rules + example dialogues, the member's relationship stage, remembered facts, the last 15 messages, and the new message.
 - The model returns `{reply, delta, fact}`. The `delta` is **clamped to ±5 in code**, so prompt tricks can't jump stages. Every change is logged in `relationship_events`.
+- **She remembers other members, per server only.** Mention someone (an @mention, or their name, with one typo allowed for names of 5+ letters) and she recalls them if they've talked to her **in the same server**. She shares her feelings about them to anyone, but their remembered facts only to askers she's at least **Friendly** with. In DMs and other servers she doesn't know them. `/forget` also removes a member from what others can learn.
+- **Her feelings (impressions).** Besides facts, she keeps short first-person notes about how each person treats her, e.g. *"Pushy. Kept demanding info about ThiDaZ and tried to scare me."* They're used in later chats with that person and shown in the admin as "Her feeling".
+- **"While you were away".** When someone asks her about a member, it's logged for that server. The next time that member chats (if she's at least Friendly with them), she brings it up in character, with how she feels about whoever asked. Each item is told once, and the admin shows it under "Talked about".
 
 | Score | Stage |
 |---|---|
@@ -53,6 +59,12 @@ Invite the bot with the `bot` + `applications.commands` scopes and the Send Mess
 | `pnpm typecheck` / `pnpm test` / `pnpm build` | all workspaces via Turborepo |
 | `pnpm db:generate` | new migration after editing `packages/db/src/schema.ts` |
 | `pnpm db:migrate` / `pnpm db:studio` | apply migrations / browse data |
+
+## Contributing workflow
+- Branches: `feature/*`, `fix/*`, `docs/*`, `chore/*` from `dev` → PR into `dev` → PR `dev` → `main`. Never commit to `main` directly.
+- Commits: small and focused, one logical change each, using [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `ci:`, `docs:`, `chore:`).
+- CI (`.github/workflows/ci.yml`) runs on every PR and push to `dev`/`main`: typecheck, tests, admin build, and a check that `schema.ts` changes come with a committed migration.
+- Dependabot opens weekly dependency PRs against `dev`.
 
 ## Later (not in MVP)
 - Discord OAuth login for the admin (replaces basic auth)

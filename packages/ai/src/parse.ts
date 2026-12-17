@@ -7,6 +7,8 @@ export interface ParsedReply {
   reply: string;
   delta: number;
   fact: string | null;
+  /** Her first-person feeling about the speaker, when this message was notable. */
+  impression: string | null;
   /** false when the model didn't return valid JSON and we fell back to raw text. */
   structured: boolean;
 }
@@ -15,11 +17,18 @@ const schema = z.object({
   reply: z.string().min(1),
   delta: z.unknown().optional(),
   fact: z.string().nullish(),
+  impression: z.string().nullish(),
 });
 
 function trimReply(text: string): string {
   const t = text.trim();
   return t.length > DISCORD_REPLY_MAX ? `${t.slice(0, DISCORD_REPLY_MAX - 1)}…` : t;
+}
+
+/** Optional text field: trimmed, and the literal string "null" counts as empty. */
+function optionalText(value: string | null | undefined): string | null {
+  const t = value?.trim();
+  return t && t.toLowerCase() !== "null" ? t : null;
 }
 
 /** Pull the first {...} block out of the model text (handles ```json fences and chatter). */
@@ -38,17 +47,17 @@ export function parseModelOutput(raw: string): ParsedReply {
   const json = extractJson(raw);
   const parsed = schema.safeParse(json);
   if (parsed.success) {
-    const fact = parsed.data.fact?.trim();
     return {
       reply: trimReply(parsed.data.reply),
       delta: clampDelta(parsed.data.delta),
-      fact: fact && fact.toLowerCase() !== "null" ? fact : null,
+      fact: optionalText(parsed.data.fact),
+      impression: optionalText(parsed.data.impression),
       structured: true,
     };
   }
   // Fallback: no score change. Use plain text, but never leak broken JSON into chat.
   const text = json === undefined ? raw.replace(/```[a-z]*\n?|```/gi, "").trim() : "";
-  return { reply: trimReply(text || FALLBACK_REPLY), delta: 0, fact: null, structured: false };
+  return { reply: trimReply(text || FALLBACK_REPLY), delta: 0, fact: null, impression: null, structured: false };
 }
 
 export const FALLBACK_REPLY = "Hmm? Say that again~";

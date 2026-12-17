@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+# A new push to the same PR/branch cancels the run that's still going.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+  NEXT_TELEMETRY_DISABLED: 1
+
+jobs:
+  check:
+    name: Typecheck, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      # pnpm version comes from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      # Unit + DB tests (in-memory PGlite, no Neon or secrets needed).
+      - name: Test
+        run: pnpm test
+
+      - name: Build admin
+        run: pnpm build
+
+      # Fails if schema.ts changed without a committed migration.
+      - name: Migrations match schema
+        run: |
+          pnpm db:generate
+          if [ -n "$(git status --porcelain -- packages/db/drizzle)" ]; then
+            git status --short -- packages/db/drizzle
+            echo "::error::packages/db/src/schema.ts changed without a migration. Run 'pnpm db:generate' and commit packages/db/drizzle."
+            exit 1
+          fi

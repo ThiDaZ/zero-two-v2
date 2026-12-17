@@ -4,7 +4,14 @@ import { FALLBACK_REPLY, parseModelOutput } from "./parse";
 describe("parseModelOutput", () => {
   it("parses clean JSON", () => {
     const r = parseModelOutput('{"reply":"Hmm? Tasty~","delta":2,"fact":null}');
-    expect(r).toEqual({ reply: "Hmm? Tasty~", delta: 2, fact: null, structured: true });
+    expect(r).toEqual({ reply: "Hmm? Tasty~", delta: 2, fact: null, impression: null, structured: true });
+  });
+
+  it("parses an impression and treats 'null' as none", () => {
+    expect(parseModelOutput('{"reply":"ok","delta":-3,"impression":"Pushy. Tried to scare me."}').impression).toBe(
+      "Pushy. Tried to scare me.",
+    );
+    expect(parseModelOutput('{"reply":"ok","impression":"null"}').impression).toBeNull();
   });
 
   it("handles code fences and chatter", () => {
@@ -25,7 +32,7 @@ describe("parseModelOutput", () => {
 
   it("falls back to raw text with no score change", () => {
     const r = parseModelOutput("Darling~ you're late.");
-    expect(r).toEqual({ reply: "Darling~ you're late.", delta: 0, fact: null, structured: false });
+    expect(r).toEqual({ reply: "Darling~ you're late.", delta: 0, fact: null, impression: null, structured: false });
   });
 
   it("never returns an empty reply or leaks broken JSON", () => {

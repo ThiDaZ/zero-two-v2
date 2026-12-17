@@ -103,6 +103,12 @@ export function applyDelta(score: number, rawDelta: unknown): AffectionChange {
   };
 }
 
+/** She only shares what she remembers about other members with people she likes (Friendly or closer). */
+export function canShareOthersFacts(askerScore: number): boolean {
+  const friendly = STAGES.find((s) => s.id === "friendly")!;
+  return clampScore(askerScore) >= friendly.min;
+}
+
 /** Simple text progress bar for Discord, e.g. `[■■■■■□□□□□]`. */
 export function affectionBar(score: number, width = 10): string {
   const ratio = (clampScore(score) - AFFECTION_MIN) / (AFFECTION_MAX - AFFECTION_MIN);
