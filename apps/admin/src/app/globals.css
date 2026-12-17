@@ -9,6 +9,12 @@
   --zt-accent-soft: rgb(224 69 123 / 0.09);
 }
 
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 html,
 body {
   margin: 0;

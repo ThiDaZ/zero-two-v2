@@ -25,7 +25,15 @@ const THEME: ThemeConfig = {
     borderRadius: 8,
   },
   components: {
-    Table: { headerBg: "transparent", headerColor: "#6f6672", headerSplitColor: "transparent", rowHoverBg: "#fbf7f9" },
+    Table: {
+      headerBg: "transparent",
+      headerColor: "#6f6672",
+      headerSplitColor: "transparent",
+      headerSortActiveBg: "transparent",
+      headerSortHoverBg: "transparent",
+      bodySortBg: "transparent",
+      rowHoverBg: "#fbf7f9",
+    },
     Tooltip: { fontSize: 13 },
   },
 };

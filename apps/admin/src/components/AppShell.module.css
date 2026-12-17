@@ -134,7 +134,7 @@
   .brand {
     padding: 0 8px 0 0;
   }
-  .brandSub {
+  .brand > span {
     display: none;
   }
   .nav {
