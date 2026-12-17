@@ -10,7 +10,7 @@ const APP_NAME = "Zero Two Admin";
 
 export const metadata: Metadata = {
   // Page name first: browsers truncate tab titles from the end.
-  title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
+  title: { default: APP_NAME, template: `%s | ${APP_NAME}` },
   applicationName: APP_NAME,
   description: "Manage Zero Two's memory and relationships",
   robots: { index: false, follow: false },
