@@ -1,5 +1,7 @@
 # Zero Two V2
 
+[![CI](https://github.com/ThiDaZ/zero-two-v2/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/ThiDaZ/zero-two-v2/actions/workflows/ci.yml)
+
 A Discord AI chat bot with Zero Two's personality (*Darling in the FranXX*). Each member gets their own memory and a relationship meter, and there's a web admin.
 
 ## Stack
@@ -57,6 +59,12 @@ Invite the bot with the `bot` + `applications.commands` scopes and these permiss
 | `pnpm typecheck` / `pnpm test` / `pnpm build` | all workspaces via Turborepo |
 | `pnpm db:generate` | new migration after editing `packages/db/src/schema.ts` |
 | `pnpm db:migrate` / `pnpm db:studio` | apply migrations / browse data |
+
+## Contributing workflow
+- Branches: `feature/*`, `fix/*`, `docs/*`, `chore/*` from `dev` → PR into `dev` → PR `dev` → `main`. Never commit to `main` directly.
+- Commits: small and focused, one logical change each, using [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `ci:`, `docs:`, `chore:`).
+- CI (`.github/workflows/ci.yml`) runs on every PR and push to `dev`/`main`: typecheck, tests, admin build, and a check that `schema.ts` changes come with a committed migration.
+- Dependabot opens weekly dependency PRs against `dev`.
 
 ## Later (not in MVP)
 - Discord OAuth login for the admin (replaces basic auth)
