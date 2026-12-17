@@ -1,9 +1,11 @@
 import { buildPrompt, CHARACTER_NAME } from "@zt/ai";
 import { STAGES } from "@zt/core/relationship";
+import type { Metadata } from "next";
 import { requireAdmin } from "@/server/guard";
 import { PersonaView } from "./PersonaView";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Persona" };
 
 /** Read-only view of the persona and stage rules. Editing comes later. */
 export default async function PersonaPage() {

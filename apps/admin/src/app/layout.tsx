@@ -6,9 +6,14 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 import { RESOLVED_COOKIE, THEME_BOOT_SCRIPT, THEME_COOKIE, isChoice, isResolved } from "@/lib/theme";
 import "./globals.css";
 
+const APP_NAME = "Zero Two Admin";
+
 export const metadata: Metadata = {
-  title: "Zero Two Admin",
+  // Page name first: browsers truncate tab titles from the end.
+  title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
+  applicationName: APP_NAME,
   description: "Manage Zero Two's memory and relationships",
+  robots: { index: false, follow: false },
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
