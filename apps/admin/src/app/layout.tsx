@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { AntdRegistry } from "@ant-design/nextjs-registry";
 import { AppShell } from "@/components/AppShell";
+import { ThemeProvider } from "@/components/ThemeProvider";
+import { RESOLVED_COOKIE, THEME_BOOT_SCRIPT, THEME_COOKIE, isChoice, isResolved } from "@/lib/theme";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -8,12 +11,25 @@ export const metadata: Metadata = {
   description: "Manage Zero Two's memory and relationships",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const jar = await cookies();
+  const saved = jar.get(THEME_COOKIE)?.value;
+  const last = jar.get(RESOLVED_COOKIE)?.value;
+  const choice = isChoice(saved) ? saved : "system";
+  // Explicit choice wins; for "system", use what the browser resolved last time.
+  const resolved = choice !== "system" ? choice : isResolved(last) ? last : "light";
+
   return (
-    <html lang="en">
+    // The boot script may correct data-theme before React hydrates.
+    <html lang="en" data-theme={resolved} style={{ colorScheme: resolved }} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
       <body>
         <AntdRegistry>
-          <AppShell>{children}</AppShell>
+          <ThemeProvider initialChoice={choice} initialResolved={resolved}>
+            <AppShell>{children}</AppShell>
+          </ThemeProvider>
         </AntdRegistry>
       </body>
     </html>
