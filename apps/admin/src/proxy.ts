@@ -1,36 +1,28 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { SESSION_COOKIE, readAdminConfig, verifySessionToken } from "@/server/session";
 
 /**
- * Basic auth for the whole admin until Discord OAuth is added.
- * With no ADMIN_PASSWORD set, the admin is locked (never accidentally public).
+ * Optimistic auth check on every request (cookie only, no DB): signed-out
+ * visitors go to /login. Pages and server actions check again (server/guard.ts).
+ * With ADMIN_PASSWORD / ADMIN_SESSION_SECRET unset, only the login page (showing
+ * a "locked" notice) is reachable.
  */
-function safeEqual(a: string, b: string): boolean {
-  const ab = Buffer.from(a);
-  const bb = Buffer.from(b);
-  return ab.length === bb.length && timingSafeEqual(ab, bb);
-}
-
 export function proxy(request: NextRequest) {
-  const user = process.env.ADMIN_USER || "admin";
-  const password = process.env.ADMIN_PASSWORD;
-  if (!password) {
-    return new NextResponse("Admin locked: set ADMIN_PASSWORD in the root .env", { status: 503 });
-  }
+  const { pathname, search } = request.nextUrl;
+  const cfg = readAdminConfig();
+  const signedIn = !!cfg && verifySessionToken(cfg, request.cookies.get(SESSION_COOKIE)?.value);
 
-  const header = request.headers.get("authorization") ?? "";
-  if (header.startsWith("Basic ")) {
-    const decoded = Buffer.from(header.slice(6), "base64").toString("utf8");
-    const sep = decoded.indexOf(":");
-    if (sep !== -1 && safeEqual(decoded.slice(0, sep), user) && safeEqual(decoded.slice(sep + 1), password)) {
-      return NextResponse.next();
-    }
+  if (pathname === "/login") {
+    return signedIn ? NextResponse.redirect(new URL("/", request.url)) : NextResponse.next();
   }
+  if (signedIn) return NextResponse.next();
 
-  return new NextResponse("Authentication required", {
-    status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="Zero Two admin", charset="UTF-8"' },
-  });
+  if (request.method === "GET" || request.method === "HEAD") {
+    const login = new URL("/login", request.url);
+    if (pathname !== "/") login.searchParams.set("next", `${pathname}${search}`);
+    return NextResponse.redirect(login);
+  }
+  return new NextResponse("Authentication required", { status: 401 });
 }
 
 export const config = {
