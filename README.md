@@ -7,7 +7,7 @@ A Discord AI chat bot with Zero Two's personality (*Darling in the FranXX*). Eac
 - **Bot:** Node + TypeScript + discord.js v14 (`apps/bot`)
 - **Admin:** Next.js 16 (full-stack, server actions) + Ant Design 6 (`apps/admin`)
 - **DB:** Postgres on Neon, using Drizzle ORM (`packages/db`)
-- **AI:** Gemma (`gemma-3-27b-it`) via the Gemini API, behind a swappable provider (`packages/ai`)
+- **AI:** Gemma 4 (`gemma-4-26b-a4b-it`) via the Gemini API, with automatic fallback to `gemini-3.1-flash-lite` when Gemma is overloaded or slow. Both sit behind a swappable provider (`packages/ai`).
 
 ```
 apps/
@@ -31,7 +31,8 @@ packages/
 4. **Slash commands:** `pnpm commands:deploy` (registers them instantly to `DISCORD_GUILD_ID`)
 5. **Run:** `pnpm dev` starts the bot and the admin (http://localhost:3100). Use `pnpm dev:bot` or `pnpm dev:admin` for just one.
 
-Invite the bot with the `bot` + `applications.commands` scopes and the Send Messages / Read Message History permissions.
+Invite the bot with the `bot` + `applications.commands` scopes and these permissions: View Channels, Send Messages, Read Message History and Embed Links (permissions integer `84992`):
+`https://discord.com/oauth2/authorize?client_id=<DISCORD_CLIENT_ID>&scope=bot+applications.commands&permissions=84992`
 
 ## How she replies
 - She answers when @mentioned, when someone replies to her, or on every message in `BOT_CHANNEL_IDS`.

@@ -1,6 +1,6 @@
 import type { Client, Message } from "discord.js";
 import { generateReply, type TextProvider } from "@zt/ai";
-import { getChatContext, recordExchange } from "@zt/core";
+import { applyDelta, getChatContext, recordExchange } from "@zt/core";
 import { getDb } from "@zt/db";
 import { env, USER_COOLDOWN_MS } from "../env";
 
@@ -23,6 +23,28 @@ function cleanContent(client: Client, message: Message): string {
     .trim();
 }
 
+/** Discord error when the bot lacks "Read Message History" (needed for reply references). */
+const CANNOT_REPLY_WITHOUT_HISTORY = 160002;
+let warnedHistory = false;
+
+/**
+ * Reply to the message; if the bot can't use replies in this channel, post a normal
+ * message that names the user instead. Mentions never ping (model output is untrusted).
+ */
+async function sendReply(message: Message, content: string): Promise<void> {
+  try {
+    await message.reply({ content, allowedMentions: { parse: [], repliedUser: false } });
+  } catch (err) {
+    const code = (err as { code?: unknown }).code;
+    if (code !== CANNOT_REPLY_WITHOUT_HISTORY || !("send" in message.channel)) throw err;
+    if (!warnedHistory) {
+      warnedHistory = true;
+      console.warn("[bot] Missing 'Read Message History' permission; sending plain messages instead of replies.");
+    }
+    await message.channel.send({ content: `<@${message.author.id}> ${content}`, allowedMentions: { parse: [] } });
+  }
+}
+
 export function createMessageHandler(client: Client, provider: TextProvider) {
   return async function onMessage(message: Message): Promise<void> {
     if (message.author.bot || message.system) return;
@@ -36,9 +58,13 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
     if (inFlight.has(userId) || now - (lastReplyAt.get(userId) ?? 0) < USER_COOLDOWN_MS) return;
     inFlight.add(userId);
 
-    try {
-      if ("sendTyping" in message.channel) await message.channel.sendTyping().catch(() => {});
+    // Discord's typing indicator lasts ~10s; refresh it while the model is slow.
+    const channel = message.channel;
+    const typing = "sendTyping" in channel ? () => void channel.sendTyping().catch(() => {}) : () => {};
+    typing();
+    const typingTimer = setInterval(typing, 8000);
 
+    try {
       const db = getDb();
       const speakerName = message.member?.displayName ?? message.author.globalName ?? message.author.username;
       const context = await getChatContext(db, {
@@ -49,7 +75,16 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
 
       const result = await generateReply({ provider, context, speakerName, message: text });
 
-      const change = await recordExchange(db, {
+      // Preview the stage change (pure) so we can send first and only save what the user actually saw.
+      const preview = applyDelta(context.user.affection, result.delta);
+      const stageNote = preview.stageChanged
+        ? `\n-# ${preview.stageAfter.emoji} Zero Two now sees you as **${preview.stageAfter.label}**`
+        : "";
+
+      await sendReply(message, result.reply + stageNote);
+      lastReplyAt.set(userId, Date.now());
+
+      await recordExchange(db, {
         userId,
         guildId: message.guildId,
         channelId: message.channelId,
@@ -58,22 +93,11 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
         rawDelta: result.delta,
         newFact: result.fact,
       });
-
-      const stageNote = change.stageChanged
-        ? `\n-# ${change.stageAfter.emoji} Zero Two now sees you as **${change.stageAfter.label}**`
-        : "";
-
-      await message.reply({
-        content: result.reply + stageNote,
-        allowedMentions: { parse: [], repliedUser: false }, // never let the model ping @everyone
-      });
-      lastReplyAt.set(userId, Date.now());
     } catch (err) {
       console.error("[messageCreate]", err);
-      await message
-        .reply({ content: "Ugh... my head hurts. Try again in a bit, okay?", allowedMentions: { parse: [], repliedUser: false } })
-        .catch(() => {});
+      await sendReply(message, "Ugh... my head hurts. Try again in a bit, okay?").catch(() => {});
     } finally {
+      clearInterval(typingTimer);
       inFlight.delete(userId);
     }
   };

@@ -14,7 +14,10 @@ export type { TextProvider } from "./providers/types";
 export function createProviderFromEnv(): TextProvider {
   return createGeminiProvider({
     apiKey: requireEnv("GEMINI_API_KEY"),
-    model: optionalEnv("AI_MODEL", "gemma-3-27b-it"),
+    model: optionalEnv("AI_MODEL", "gemma-4-26b-a4b-it"),
+    // Set AI_FALLBACK_MODEL=none to disable.
+    fallbackModel: ((m) => (m === "none" ? undefined : m))(optionalEnv("AI_FALLBACK_MODEL", "gemini-3.1-flash-lite")),
+    timeoutMs: Number(optionalEnv("AI_TIMEOUT_MS", "20000")) || 20_000,
   });
 }
 
