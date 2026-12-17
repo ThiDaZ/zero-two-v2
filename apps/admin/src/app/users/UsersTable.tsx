@@ -2,27 +2,14 @@
 
 import { SearchOutlined } from "@ant-design/icons";
 import { Alert, Input, Table, type TableColumnsType } from "antd";
-import { stageFor } from "@zt/core/relationship";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { AffectionBar, STAGE_COLORS, StageTag } from "@/components/Affection";
+import { AffectionBar, StageTag } from "@/components/Affection";
+import { MemberAvatar } from "@/components/MemberAvatar";
 import { PageHeader } from "@/components/Page";
 import { Time } from "@/components/Time";
 import type { UserRow } from "@/server/queries";
 import styles from "./UsersTable.module.css";
-
-export function MemberAvatar({ name, score, size = 32 }: { name: string; score: number; size?: number }) {
-  const color = STAGE_COLORS[stageFor(score).id];
-  return (
-    <span
-      className={styles.avatar}
-      style={{ width: size, height: size, fontSize: size * 0.42, color, background: `${color}1f` }}
-      aria-hidden="true"
-    >
-      {name.trim().charAt(0).toUpperCase() || "?"}
-    </span>
-  );
-}
 
 export function UsersTable({ rows, error }: { rows: UserRow[]; error: string | null }) {
   const router = useRouter();
