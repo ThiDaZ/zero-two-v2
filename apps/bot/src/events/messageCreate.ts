@@ -1,6 +1,6 @@
 import type { Client, Message } from "discord.js";
 import { generateReply, type TextProvider } from "@zt/ai";
-import { applyDelta, getChatContext, getMentionedPeople, recordExchange } from "@zt/core";
+import { applyDelta, getAwayNews, getChatContext, getMentionedPeople, recordExchange } from "@zt/core";
 import { getDb } from "@zt/db";
 import { env, USER_COOLDOWN_MS } from "../env";
 
@@ -80,16 +80,28 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
         displayName: message.author.globalName,
       });
 
-      // Other members of THIS server the message talks about (@mentions or names).
-      const others = await getMentionedPeople(db, {
-        guildId: message.guildId,
-        askerId: userId,
-        askerScore: context.user.affection,
-        text,
-        mentionedIds: [...message.mentions.users.keys()].filter((id) => id !== client.user?.id && id !== userId),
-      });
+      // Other members of THIS server the message talks about (@mentions or names),
+      // and anyone who asked about the speaker while they were away.
+      const [others, awayNews] = await Promise.all([
+        getMentionedPeople(db, {
+          guildId: message.guildId,
+          askerId: userId,
+          askerScore: context.user.affection,
+          text,
+          mentionedIds: [...message.mentions.users.keys()].filter((id) => id !== client.user?.id && id !== userId),
+        }),
+        getAwayNews(db, { guildId: message.guildId, userId, listenerScore: context.user.affection }),
+      ]);
 
-      const result = await generateReply({ provider, context, speakerName, message: text, others, inServer: !!message.guildId });
+      const result = await generateReply({
+        provider,
+        context,
+        speakerName,
+        message: text,
+        others,
+        awayNews,
+        inServer: !!message.guildId,
+      });
 
       // Preview the stage change (pure) so we can send first and only save what the user actually saw.
       const preview = applyDelta(context.user.affection, result.delta);
@@ -108,7 +120,10 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
         replyText: result.reply,
         rawDelta: result.delta,
         newFact: result.fact,
+        newImpression: result.impression,
         guildDisplayName: message.member?.displayName ?? message.author.globalName,
+        mentionedUserIds: others.people.map((p) => p.userId),
+        toldMentionIds: awayNews.ids,
       });
     } catch (err) {
       console.error("[messageCreate]", err);

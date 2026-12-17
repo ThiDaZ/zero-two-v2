@@ -22,6 +22,13 @@
       "when": 1797497277100,
       "tag": "0002_backfill_guild_members",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797501302630,
+      "tag": "0003_impressions_and_mentions",
+      "breakpoints": true
     }
   ]
 }

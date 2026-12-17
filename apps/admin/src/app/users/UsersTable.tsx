@@ -38,7 +38,7 @@ export function UsersTable({ rows, error }: { rows: UserRow[]; error: string | n
       render: (v: number) => <AffectionBar score={v} />,
     },
     { title: "Messages", dataIndex: "messageCount", sorter: (a, b) => a.messageCount - b.messageCount },
-    { title: "Facts", dataIndex: "facts" },
+    { title: "Memories", dataIndex: "facts" },
     {
       title: "Last active",
       dataIndex: "lastInteractionAt",
