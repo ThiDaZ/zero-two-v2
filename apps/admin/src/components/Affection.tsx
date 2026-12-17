@@ -25,14 +25,17 @@ export function StageTag({ score }: { score: number }) {
   );
 }
 
-/** Centred on 0: fills left for negative, right for positive. */
-export function AffectionBar({ score, width = 140 }: { score: number; width?: number }) {
+/**
+ * Centred on 0: fills left for negative, right for positive.
+ * `fluid` stretches the track to the container instead of a fixed width.
+ */
+export function AffectionBar({ score, width = 140, fluid = false }: { score: number; width?: number; fluid?: boolean }) {
   const stage = stageFor(score);
   const half = (Math.min(Math.abs(score), AFFECTION_MAX) / AFFECTION_MAX) * 50;
   return (
     <Tooltip title={`${signed(score)} · ${stage.label}`}>
-      <span className={styles.meter}>
-        <span className={styles.track} style={{ width }} aria-hidden="true">
+      <span className={`${styles.meter} ${fluid ? styles.fluid : ""}`}>
+        <span className={styles.track} style={fluid ? undefined : { width }} aria-hidden="true">
           <span
             className={styles.fill}
             style={{
