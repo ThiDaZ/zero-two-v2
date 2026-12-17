@@ -57,7 +57,7 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
     modal.confirm({
       title: `Forget ${user.displayName ?? user.username}?`,
       content: (
-        <Space direction="vertical">
+        <Space orientation="vertical">
           <span>Deletes all chat history, remembered facts, her feelings and "talked about" logs for this member. This cannot be undone.</span>
           <Checkbox onChange={(e) => (reset = e.target.checked)}>Also reset affection to 0</Checkbox>
         </Space>
@@ -69,7 +69,7 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
   };
 
   return (
-    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+    <Space orientation="vertical" size="large" style={{ width: "100%" }}>
       <Link href="/users">
         <ArrowLeftOutlined /> Members
       </Link>
@@ -158,7 +158,7 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
         {messages.length === 0 ? (
           <Empty description="No messages" image={Empty.PRESENTED_IMAGE_SIMPLE} />
         ) : (
-          <Space direction="vertical" style={{ width: "100%" }}>
+          <Space orientation="vertical" style={{ width: "100%" }}>
             {messages.map((m) => (
               <div key={m.id} style={{ display: "flex", justifyContent: m.role === "user" ? "flex-start" : "flex-end" }}>
                 <div
