@@ -8,6 +8,20 @@
       "when": 1797356558281,
       "tag": "0000_silly_katie_power",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797497276874,
+      "tag": "0001_guild_members",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797497277100,
+      "tag": "0002_backfill_guild_members",
+      "breakpoints": true
     }
   ]
 }

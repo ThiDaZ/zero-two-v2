@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, pgEnum, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { index, integer, pgEnum, pgTable, primaryKey, serial, text, timestamp } from "drizzle-orm/pg-core";
 
 export const messageRole = pgEnum("message_role", ["user", "assistant"]);
 
@@ -69,3 +69,21 @@ export type User = typeof users.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type Memory = typeof memories.$inferSelect;
 export type RelationshipEvent = typeof relationshipEvents.$inferSelect;
+export type GuildMember = typeof guildMembers.$inferSelect;
+
+/**
+ * Who she has talked to in which server. Used so she can recall other members,
+ * but only within the same server (never across servers or in DMs).
+ */
+export const guildMembers = pgTable(
+  "guild_members",
+  {
+    guildId: text("guild_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    displayName: text("display_name"), // server nickname / display name at last message
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.guildId, t.userId] }), index("guild_members_guild_idx").on(t.guildId)],
+);

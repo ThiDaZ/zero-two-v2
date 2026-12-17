@@ -1,5 +1,5 @@
 import { optionalEnv, requireEnv } from "@zt/config";
-import { stageFor, type ChatContext } from "@zt/core";
+import { stageFor, type ChatContext, type PeopleContext } from "@zt/core";
 import { buildPrompt } from "./prompt";
 import { parseModelOutput, type ParsedReply } from "./parse";
 import { createGeminiProvider } from "./providers/gemini";
@@ -26,6 +26,10 @@ export interface GenerateReplyInput {
   context: ChatContext;
   speakerName: string;
   message: string;
+  /** Other members of this server mentioned in the message. */
+  others?: PeopleContext;
+  /** Whether the message came from a server (false = DM). */
+  inServer: boolean;
 }
 
 export async function generateReply(input: GenerateReplyInput): Promise<ParsedReply> {
@@ -37,6 +41,8 @@ export async function generateReply(input: GenerateReplyInput): Promise<ParsedRe
     facts,
     history,
     message: input.message,
+    others: input.others,
+    inServer: input.inServer,
   });
   const raw = await input.provider.generate(prompt);
   return parseModelOutput(raw);
