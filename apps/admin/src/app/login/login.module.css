@@ -1,72 +1,162 @@
+/* Split layout: portrait on the left, a plain form on the right. Below 900px, form only. */
 .page {
-  box-sizing: border-box;
   min-height: 100vh;
   display: grid;
-  place-items: center;
-  padding: 24px;
-  background:
-    radial-gradient(1200px 600px at 15% -10%, rgba(255, 143, 179, 0.35), transparent 60%),
-    radial-gradient(900px 500px at 110% 110%, rgba(224, 69, 123, 0.35), transparent 60%),
-    #1f1a24;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  background: #f7f4f5;
+  color: #1d1a1f;
+  -webkit-font-smoothing: antialiased;
 }
 
-.card {
-  width: 100%;
-  max-width: 400px;
-  border-radius: 16px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+/* ── Portrait ─────────────────────────────── */
+.portrait {
+  position: relative;
+  overflow: hidden;
+  background: #2a2026;
 }
 
-.brand {
-  text-align: center;
-  margin-bottom: 20px;
-}
-
-.avatar {
-  display: block;
-  margin: 0 auto 12px;
-  border-radius: 50%;
+.portraitImg {
   object-fit: cover;
-  border: 3px solid #fff;
-  box-shadow: 0 0 0 3px #e0457b, 0 8px 24px rgba(224, 69, 123, 0.35);
+  object-position: 50% 30%;
 }
 
-.title {
-  margin: 0 !important;
-  letter-spacing: 0.06em;
-  color: #e0457b !important;
+/* Only the bottom gets darker, just enough to keep the caption readable. */
+.portrait::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgb(20 12 16 / 0.72) 0%, rgb(20 12 16 / 0) 38%);
+  pointer-events: none;
 }
 
-.dot {
-  color: #ff8fb3;
+.caption {
+  position: absolute;
+  z-index: 1;
+  left: 40px;
+  right: 40px;
+  bottom: 36px;
+  margin: 0;
+  color: #fff;
 }
 
-.sub {
-  color: #3a2f42;
+.code {
+  display: inline-block;
+  font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #ffb3c8;
+  margin-bottom: 10px;
+}
+
+.caption blockquote {
+  margin: 0;
+  max-width: 26ch;
+  font-size: 20px;
+  line-height: 1.35;
   font-weight: 500;
-  letter-spacing: 0;
+  text-wrap: balance;
 }
 
-.tagline {
-  margin: 6px 0 0 !important;
-  color: #8a7d93;
-  font-style: italic;
+/* ── Form panel ───────────────────────────── */
+.panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 32px;
 }
 
-.alert {
+.form {
+  width: 100%;
+  max-width: 360px;
+}
+
+.header {
+  margin-bottom: 28px;
+}
+
+/* The small avatar mark only shows when the portrait is hidden. */
+.mark {
+  display: none;
+  border-radius: 50%;
+  outline: 1px solid oklch(0 0 0 / 0.1);
+  outline-offset: -1px;
   margin-bottom: 16px;
 }
 
+.eyebrow {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #b8336a;
+}
+
+.title {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.lede {
+  margin: 6px 0 0;
+  color: #6f6672;
+  font-size: 15px;
+  text-wrap: pretty;
+}
+
+.alert {
+  margin-bottom: 20px !important;
+}
+
+/* Tighter AntD form rhythm: label sits close to its input, fields grouped. */
+.form :global(.ant-form-item) {
+  margin-bottom: 18px;
+}
+
+.form :global(.ant-form-item-label) {
+  padding-bottom: 6px;
+}
+
+.form :global(.ant-form-item-label > label) {
+  height: auto;
+  font-size: 14px;
+  font-weight: 500;
+  color: #3b343e;
+}
+
+.alert code {
+  font-size: 0.9em;
+}
+
 .submit {
-  margin-top: 4px;
+  margin-top: 6px;
   height: 44px;
-  font-weight: 600;
+  font-weight: 600 !important;
+  transition-property: scale, background-color, box-shadow;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+
+.submit:active:not(:disabled) {
+  scale: 0.96;
 }
 
 .footnote {
-  display: block;
-  margin-top: 16px;
-  text-align: center;
-  color: #8a7d93;
+  margin: 20px 0 0;
+  color: #8a8190;
   font-size: 13px;
+}
+
+@media (max-width: 899px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .portrait {
+    display: none;
+  }
+  .mark {
+    display: block;
+  }
 }

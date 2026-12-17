@@ -1,7 +1,6 @@
 "use client";
 
-import { LockOutlined, UserOutlined } from "@ant-design/icons";
-import { Alert, Button, Card, Form, Input, Typography } from "antd";
+import { Alert, Button, Form, Input } from "antd";
 import Image from "next/image";
 import { startTransition, useActionState, useEffect } from "react";
 import { loginAction, type LoginState } from "@/server/auth";
@@ -33,54 +32,64 @@ export function LoginView({ next, locked }: { next: string; locked: boolean }) {
 
   return (
     <main className={styles.page}>
-      <Card className={styles.card} variant="borderless">
-        <div className={styles.brand}>
-          <Image src="/zero-two.webp" alt="Zero Two" width={96} height={96} priority className={styles.avatar} />
-          <Typography.Title level={2} className={styles.title}>
-            ZERO TWO <span className={styles.dot}>·</span> <span className={styles.sub}>Admin</span>
-          </Typography.Title>
-          <Typography.Paragraph className={styles.tagline}>
-            Hmm? You want in? Prove you&apos;re my Darling~
-          </Typography.Paragraph>
-        </div>
+      <aside className={styles.portrait} aria-hidden="true">
+        <Image src="/zero-two-portrait.webp" alt="" fill priority sizes="(max-width: 899px) 0px, 50vw" className={styles.portraitImg} />
+        <figure className={styles.caption}>
+          <span className={styles.code}>Code 002</span>
+          <blockquote>Hmm? You want in? Prove you&apos;re my Darling.</blockquote>
+        </figure>
+      </aside>
 
-        {locked && (
-          <Alert
-            type="warning"
-            showIcon
-            className={styles.alert}
-            message="Admin is locked"
-            description="Set ADMIN_PASSWORD and ADMIN_SESSION_SECRET (32+ characters) in the root .env, then restart."
-          />
-        )}
-        {!locked && state.error && <Alert type="error" showIcon className={styles.alert} message={state.error} />}
+      <section className={styles.panel}>
+        <div className={styles.form}>
+          <header className={styles.header}>
+            <Image src="/zero-two.webp" alt="" width={40} height={40} className={styles.mark} />
+            <p className={styles.eyebrow}>Zero Two · Admin</p>
+            <h1 className={styles.title}>Sign in</h1>
+            <p className={styles.lede}>Members, memories and relationships.</p>
+          </header>
 
-        <Form<Values>
-          form={form}
-          layout="vertical"
-          requiredMark={false}
-          disabled={locked || pending}
-          onFinish={onFinish}
-          size="large"
-        >
-          <Form.Item
-            label="Username"
-            name="username"
-            normalize={(v: string) => v.replace(/\s/g, "")}
-            rules={[{ required: true, whitespace: true, message: "Enter your username" }]}
+          {locked && (
+            <Alert
+              type="warning"
+              className={styles.alert}
+              title="Admin is locked"
+              description={
+                <>
+                  Set <code>ADMIN_PASSWORD</code> and <code>ADMIN_SESSION_SECRET</code> in the root <code>.env</code>, then restart.
+                </>
+              }
+            />
+          )}
+          {!locked && state.error && <Alert type="error" className={styles.alert} title={state.error} />}
+
+          <Form<Values>
+            form={form}
+            layout="vertical"
+            requiredMark={false}
+            disabled={locked || pending}
+            onFinish={onFinish}
+            size="large"
           >
-            <Input prefix={<UserOutlined />} autoComplete="username" autoFocus maxLength={256} />
-          </Form.Item>
-          <Form.Item label="Password" name="password" rules={[{ required: true, message: "Enter your password" }]}>
-            <Input.Password prefix={<LockOutlined />} autoComplete="current-password" maxLength={256} />
-          </Form.Item>
-          <Button type="primary" htmlType="submit" block loading={pending} className={styles.submit}>
-            {pending ? "Checking…" : "Log in"}
-          </Button>
-        </Form>
+            <Form.Item
+              label="Username"
+              name="username"
+              normalize={(v: string) => v.replace(/\s/g, "")}
+              rules={[{ required: true, whitespace: true, message: "Enter your username" }]}
+            >
+              <Input autoComplete="username" autoFocus maxLength={256} spellCheck={false} />
+            </Form.Item>
+            <Form.Item label="Password" name="password" rules={[{ required: true, message: "Enter your password" }]}>
+              <Input.Password autoComplete="current-password" maxLength={256} />
+            </Form.Item>
+            <Button type="primary" htmlType="submit" block loading={pending} className={styles.submit}>
+              Sign in
+            </Button>
+          </Form>
 
-        <Typography.Text className={styles.footnote}>You&apos;ll stay signed in on this browser for 7 days.</Typography.Text>
-      </Card>
+          <p className={styles.footnote}>Stays signed in on this device for 7 days.</p>
+        </div>
+      </section>
     </main>
   );
 }
