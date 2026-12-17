@@ -22,6 +22,15 @@ export async function listUsers() {
 
 export type UserRow = Awaited<ReturnType<typeof listUsers>>[number];
 
+/** Just the display name, for the page title. */
+export async function getUserName(id: string): Promise<string | null> {
+  const [row] = await getDb()
+    .select({ username: users.username, displayName: users.displayName })
+    .from(users)
+    .where(eq(users.id, id));
+  return row ? (row.displayName ?? row.username) : null;
+}
+
 export async function getUserDetail(id: string) {
   const db = getDb();
   const [user] = await db.select().from(users).where(eq(users.id, id));

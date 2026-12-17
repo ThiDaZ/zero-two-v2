@@ -1,12 +1,15 @@
 "use client";
 
-import { Alert, Input, Table, Typography, type TableColumnsType } from "antd";
+import { SearchOutlined } from "@ant-design/icons";
+import { Alert, Input, Table, type TableColumnsType } from "antd";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { AffectionBar, StageTag } from "@/components/Affection";
+import { MemberAvatar } from "@/components/MemberAvatar";
+import { PageHeader } from "@/components/Page";
+import { Time } from "@/components/Time";
 import type { UserRow } from "@/server/queries";
-
-const fmt = (d: Date | null) => (d ? new Date(d).toLocaleString() : "—");
+import styles from "./UsersTable.module.css";
 
 export function UsersTable({ rows, error }: { rows: UserRow[]; error: string | null }) {
   const router = useRouter();
@@ -23,53 +26,88 @@ export function UsersTable({ rows, error }: { rows: UserRow[]; error: string | n
       title: "Member",
       key: "member",
       render: (_, r) => (
-        <div>
-          <Typography.Text strong>{r.displayName ?? r.username}</Typography.Text>
-          <br />
-          <Typography.Text type="secondary">@{r.username}</Typography.Text>
-        </div>
+        <span className={styles.member}>
+          <MemberAvatar name={r.displayName ?? r.username} score={r.affection} />
+          <span className={styles.names}>
+            <span className={styles.name}>{r.displayName ?? r.username}</span>
+            <span className={styles.handle}>@{r.username}</span>
+          </span>
+        </span>
       ),
     },
-    { title: "Stage", key: "stage", render: (_, r) => <StageTag score={r.affection} /> },
+    { title: "Stage", key: "stage", width: 140, render: (_, r) => <StageTag score={r.affection} /> },
     {
       title: "Affection",
       dataIndex: "affection",
+      width: 200,
       sorter: (a, b) => a.affection - b.affection,
-      render: (v: number) => <AffectionBar score={v} />,
+      render: (v: number) => <AffectionBar score={v} width={110} />,
     },
-    { title: "Messages", dataIndex: "messageCount", sorter: (a, b) => a.messageCount - b.messageCount },
-    { title: "Memories", dataIndex: "facts" },
+    {
+      title: "Messages",
+      dataIndex: "messageCount",
+      width: 110,
+      align: "right",
+      sorter: (a, b) => a.messageCount - b.messageCount,
+      render: (v: number) => <span className={styles.num}>{v}</span>,
+    },
+    {
+      title: "Memories",
+      dataIndex: "facts",
+      width: 110,
+      align: "right",
+      render: (v: number) => <span className={styles.num}>{v}</span>,
+    },
     {
       title: "Last active",
       dataIndex: "lastInteractionAt",
+      width: 140,
       defaultSortOrder: "descend",
       sorter: (a, b) => new Date(a.lastInteractionAt ?? 0).getTime() - new Date(b.lastInteractionAt ?? 0).getTime(),
-      render: fmt,
+      render: (v: Date | null) => (
+        <span className={styles.muted}>
+          <Time value={v} />
+        </span>
+      ),
     },
   ];
 
   return (
     <>
-      <Typography.Title level={3}>Members</Typography.Title>
-      <Typography.Paragraph type="secondary">
-        Everyone who has talked to Zero Two, with her feelings toward them.
-      </Typography.Paragraph>
-      {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 16 }} />}
-      <Input.Search
-        placeholder="Search by name, username or ID"
-        allowClear
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        style={{ maxWidth: 360, marginBottom: 16 }}
+      <PageHeader
+        title="Members"
+        description={`${rows.length} ${rows.length === 1 ? "person has" : "people have"} talked to Zero Two.`}
+        actions={
+          <Input
+            prefix={<SearchOutlined className={styles.muted} />}
+            placeholder="Search name, username or ID"
+            allowClear
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className={styles.search}
+          />
+        }
       />
-      <Table
-        rowKey="id"
-        columns={columns}
-        dataSource={filtered}
-        pagination={{ pageSize: 20, hideOnSinglePage: true }}
-        onRow={(r) => ({ onClick: () => router.push(`/users/${r.id}`), style: { cursor: "pointer" } })}
-        locale={{ emptyText: "No one has talked to her yet." }}
-      />
+      {error && <Alert type="error" title={error} style={{ marginBottom: 16 }} />}
+      <div className={styles.surface}>
+        <Table
+          rowKey="id"
+          columns={columns}
+          dataSource={filtered}
+          showSorterTooltip={false}
+          scroll={{ x: 860 }}
+          pagination={{ pageSize: 20, hideOnSinglePage: true }}
+          onRow={(r) => ({
+            onClick: () => router.push(`/users/${r.id}`),
+            onKeyDown: (e) => {
+              if (e.key === "Enter") router.push(`/users/${r.id}`);
+            },
+            tabIndex: 0,
+            className: styles.row,
+          })}
+          locale={{ emptyText: query ? "No members match that search." : "No one has talked to her yet." }}
+        />
+      </div>
     </>
   );
 }

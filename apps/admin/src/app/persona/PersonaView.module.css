@@ -1,0 +1,141 @@
+.path {
+  font-size: 12.5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--zt-code);
+  color: var(--zt-text-2);
+}
+
+.gap {
+  height: 20px;
+}
+
+/* ── Stage scale ─────────────────────────── */
+.scale {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  margin-top: 6px;
+}
+
+.segment {
+  height: 100%;
+  border-radius: 3px;
+}
+
+.ticks {
+  position: relative;
+  height: 18px;
+  margin: 6px 0 18px;
+  font-size: 11.5px;
+  color: var(--zt-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ticks span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.ticks span:first-child {
+  transform: none;
+}
+
+.ticks span:last-child {
+  transform: translateX(-100%);
+}
+
+.stages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.stages li {
+  display: grid;
+  grid-template-columns: 150px 120px minmax(0, 1fr);
+  gap: 16px;
+  align-items: baseline;
+  padding: 12px 0;
+  border-top: 1px solid var(--zt-divider);
+  font-size: 14.5px;
+}
+
+.stageName {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.range {
+  color: var(--zt-muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 13.5px;
+}
+
+.tone {
+  color: var(--zt-text-2);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+/* ── Prompt preview ──────────────────────── */
+.previewActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.prompt {
+  position: relative;
+  max-height: 260px;
+  overflow: hidden;
+  margin: 12px 20px 0;
+  border-radius: 8px;
+  background: var(--zt-surface-2);
+  border: 1px solid var(--zt-divider);
+}
+
+.open {
+  max-height: none;
+}
+
+.prompt pre {
+  margin: 0;
+  padding: 14px 16px;
+  font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--zt-text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 90px;
+  background: linear-gradient(to bottom, transparent, var(--zt-surface-2));
+  pointer-events: none;
+}
+
+.toggle {
+  padding: 4px 8px 8px;
+}
+
+@media (max-width: 720px) {
+  .stages li {
+    grid-template-columns: 1fr auto;
+  }
+  .tone {
+    grid-column: 1 / -1;
+  }
+}

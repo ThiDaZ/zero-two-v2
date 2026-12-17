@@ -1,6 +1,84 @@
+/* Theme tokens. Light is the default; <html data-theme="dark"> switches. Keep in sync with src/lib/theme.ts. */
+:root {
+  color-scheme: light;
+  --zt-bg: #f7f4f5;
+  --zt-sidebar: #fbf9fa;
+  --zt-surface: #ffffff;
+  --zt-surface-2: #faf8f9;
+  --zt-hover: #faf6f8;
+  --zt-hover-overlay: rgb(0 0 0 / 0.04);
+  --zt-text: #1d1a1f;
+  --zt-text-2: #3b343e;
+  --zt-muted: #6f6672;
+  --zt-faint: #a39aa6;
+  --zt-border: #ece6e9;
+  --zt-divider: #f3eef1;
+  --zt-accent: #e0457b;
+  --zt-accent-strong: #b8336a;
+  --zt-accent-soft: rgb(224 69 123 / 0.09);
+  --zt-bubble-them: #f2eef0;
+  --zt-bubble-her: #fce8ef;
+  --zt-bubble-her-text: #3a1d2a;
+  --zt-code: rgb(0 0 0 / 0.045);
+  --zt-track: rgb(0 0 0 / 0.07);
+  --zt-track-zero: rgb(0 0 0 / 0.22);
+  --zt-image-outline: oklch(0 0 0 / 0.1);
+  --zt-positive: #2f8a5b;
+  --zt-negative: #c0392b;
+  --zt-warning: #a86b00;
+  --zt-danger-border: rgb(192 57 43 / 0.28);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --zt-bg: #141115;
+  --zt-sidebar: #18141a;
+  --zt-surface: #1e1a20;
+  --zt-surface-2: #241f26;
+  --zt-hover: #262028;
+  --zt-hover-overlay: rgb(255 255 255 / 0.05);
+  --zt-text: #efe9ed;
+  --zt-text-2: #d2c9cf;
+  --zt-muted: #9d939f;
+  --zt-faint: #716775;
+  --zt-border: #2e2831;
+  --zt-divider: #29232b;
+  --zt-accent: #ec5f91;
+  --zt-accent-strong: #f38bb0;
+  --zt-accent-soft: rgb(236 95 145 / 0.14);
+  --zt-bubble-them: #2a252c;
+  --zt-bubble-her: #3d2232;
+  --zt-bubble-her-text: #f8dfe9;
+  --zt-code: rgb(255 255 255 / 0.07);
+  --zt-track: rgb(255 255 255 / 0.1);
+  --zt-track-zero: rgb(255 255 255 / 0.32);
+  --zt-image-outline: oklch(1 0 0 / 0.1);
+  --zt-positive: #4cb782;
+  --zt-negative: #e5675a;
+  --zt-warning: #d9a03f;
+  --zt-danger-border: rgb(229 103 90 / 0.35);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 html,
 body {
   margin: 0;
   padding: 0;
   min-height: 100%;
+}
+
+body {
+  background: var(--zt-bg);
+  color: var(--zt-text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.zt-muted {
+  color: var(--zt-muted);
 }

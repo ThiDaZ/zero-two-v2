@@ -1,35 +1,27 @@
 "use client";
 
 import { ArrowLeftOutlined, DeleteOutlined } from "@ant-design/icons";
-import {
-  App,
-  Button,
-  Card,
-  Checkbox,
-  Col,
-  Descriptions,
-  Empty,
-  List,
-  Popconfirm,
-  Row,
-  Slider,
-  Space,
-  Table,
-  Tag,
-  Typography,
-} from "antd";
+import { App, Button, Checkbox, Empty, Popconfirm, Slider, Typography } from "antd";
 import Link from "next/link";
-import { useState, useTransition } from "react";
-import { AFFECTION_MAX, AFFECTION_MIN, STAGES, stageFor } from "@zt/core/relationship";
-import { AffectionBar, StageTag } from "@/components/Affection";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { AFFECTION_MAX, AFFECTION_MIN, STAGES, stageFor, type StageId } from "@zt/core/relationship";
+import { AffectionBar, STAGE_COLORS, StageTag, signed } from "@/components/Affection";
+import { MemberAvatar } from "@/components/MemberAvatar";
+import { PageHeader, Section } from "@/components/Page";
+import { Time } from "@/components/Time";
+import { formatDay, formatTime } from "@/lib/format";
 import { deleteFactAction, forgetUserAction, setAffectionAction, type ActionResult } from "@/server/actions";
 import type { UserDetail } from "@/server/queries";
+import styles from "./UserDetailView.module.css";
 
-const fmt = (d: Date | null) => (d ? new Date(d).toLocaleString() : "—");
-const marks = Object.fromEntries(STAGES.map((s) => [s.min, s.emoji]));
+const SHORT: Record<StageId, string> = { hate: "Hate", stranger: "Stranger", friendly: "Friendly", close: "Close", darling: "Darling" };
+const marks = Object.fromEntries(
+  STAGES.map((s) => [s.min, { label: <span className={styles.mark}>{SHORT[s.id]}</span> }]),
+);
 
 export function UserDetailView({ detail }: { detail: UserDetail }) {
   const { user, facts, messages, events, mentions } = detail;
+  const name = user.displayName ?? user.username;
   const { message, modal } = App.useApp();
   const [pending, startTransition] = useTransition();
   const [score, setScore] = useState(user.affection);
@@ -46,7 +38,7 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
     const to = stageFor(score);
     modal.confirm({
       title: "Change affection?",
-      content: `${user.affection} (${from.label}) → ${score} (${to.label}). This is logged in the history.`,
+      content: `${signed(user.affection)} (${from.label}) → ${signed(score)} (${to.label}). This is logged in the history.`,
       okText: "Change",
       onOk: () => run(() => setAffectionAction(user.id, score), "Affection updated"),
     });
@@ -55,12 +47,12 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
   const confirmForget = () => {
     let reset = false;
     modal.confirm({
-      title: `Forget ${user.displayName ?? user.username}?`,
+      title: `Forget ${name}?`,
       content: (
-        <Space direction="vertical">
-          <span>Deletes all chat history, remembered facts, her feelings and "talked about" logs for this member. This cannot be undone.</span>
+        <div className={styles.confirm}>
+          <p>Deletes all chat history, remembered facts, her feelings and “talked about” logs for this member. This cannot be undone.</p>
           <Checkbox onChange={(e) => (reset = e.target.checked)}>Also reset affection to 0</Checkbox>
-        </Space>
+        </div>
       ),
       okText: "Forget",
       okButtonProps: { danger: true },
@@ -68,174 +60,237 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
     });
   };
 
+  const memories = [...facts].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "impression" ? -1 : 1));
+  const impressions = facts.filter((f) => f.kind === "impression").length;
+
   return (
-    <Space direction="vertical" size="large" style={{ width: "100%" }}>
-      <Link href="/users">
+    <>
+      <Link href="/users" className={styles.back}>
         <ArrowLeftOutlined /> Members
       </Link>
 
-      <Card>
-        <Descriptions
-          title={
-            <Space>
-              <Typography.Title level={3} style={{ margin: 0 }}>
-                {user.displayName ?? user.username}
-              </Typography.Title>
-              <StageTag score={user.affection} />
-            </Space>
-          }
-          column={{ xs: 1, md: 3 }}
-          items={[
-            { label: "Username", children: `@${user.username}` },
-            { label: "Discord ID", children: <Typography.Text copyable>{user.id}</Typography.Text> },
-            { label: "Affection", children: <AffectionBar score={user.affection} width={200} /> },
-            { label: "Messages", children: user.messageCount },
-            { label: "First seen", children: fmt(user.createdAt) },
-            { label: "Last active", children: fmt(user.lastInteractionAt) },
-          ]}
-        />
-      </Card>
+      <PageHeader
+        title={
+          <span className={styles.titleRow}>
+            <MemberAvatar name={name} score={user.affection} size={44} />
+            {name}
+          </span>
+        }
+        meta={
+          <>
+            <span>@{user.username}</span>
+            <Typography.Text copyable={{ text: user.id }} className={styles.id}>
+              ID {user.id}
+            </Typography.Text>
+          </>
+        }
+      />
 
-      <Row gutter={[16, 16]}>
-        <Col xs={24} lg={12}>
-          <Card title="Adjust affection">
+      <dl className={styles.stats}>
+        <div>
+          <dt>Stage</dt>
+          <dd>
+            <StageTag score={user.affection} />
+          </dd>
+        </div>
+        <div className={styles.statAffection}>
+          <dt>Affection</dt>
+          <dd>
+            <AffectionBar score={user.affection} fluid />
+          </dd>
+        </div>
+        <div>
+          <dt>Messages</dt>
+          <dd className={styles.num}>{user.messageCount}</dd>
+        </div>
+        <div>
+          <dt>First seen</dt>
+          <dd>
+            <Time value={user.createdAt} />
+          </dd>
+        </div>
+        <div>
+          <dt>Last active</dt>
+          <dd>
+            <Time value={user.lastInteractionAt} />
+          </dd>
+        </div>
+      </dl>
+
+      <div className={styles.grid}>
+        <div className={styles.main}>
+          <Section
+            title="What she remembers"
+            extra={facts.length ? `${facts.length - impressions} facts · ${impressions} feelings` : undefined}
+          >
+            {memories.length === 0 ? (
+              <p className={styles.empty}>Nothing yet. Facts and her feelings show up here as they chat.</p>
+            ) : (
+              <ul className={styles.memories}>
+                {memories.map((f) => (
+                  <li key={f.id} className={styles.memory}>
+                    <span className={f.kind === "impression" ? styles.kindFeeling : styles.kindFact}>
+                      {f.kind === "impression" ? "Feeling" : "Fact"}
+                    </span>
+                    <span className={f.kind === "impression" ? styles.feeling : undefined}>{f.content}</span>
+                    <Popconfirm
+                      title="Delete this memory?"
+                      okText="Delete"
+                      okButtonProps={{ danger: true }}
+                      onConfirm={() => run(() => deleteFactAction(user.id, f.id), "Memory deleted")}
+                    >
+                      <Button
+                        type="text"
+                        size="small"
+                        icon={<DeleteOutlined />}
+                        aria-label="Delete memory"
+                        className={styles.rowAction}
+                      />
+                    </Popconfirm>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+
+          <Section title="Conversation" extra={messages.length ? `Last ${messages.length} messages` : undefined} flush>
+            <Conversation messages={messages} name={name} />
+          </Section>
+        </div>
+
+        <aside className={styles.side}>
+          <Section title="Adjust affection">
+            <div className={styles.adjust}>
+              <span className={styles.adjustValue}>
+                <span className={styles.bigNum}>{signed(score)}</span>
+                <StageTag score={score} />
+              </span>
+              {score !== user.affection && <span className={styles.was}>was {signed(user.affection)}</span>}
+            </div>
             <Slider
               min={AFFECTION_MIN}
               max={AFFECTION_MAX}
               value={score}
               onChange={setScore}
               marks={marks}
-              tooltip={{ formatter: (v) => `${v} · ${stageFor(v ?? 0).label}` }}
+              included={false}
+              tooltip={{ open: false }}
+              styles={{ handle: { color: STAGE_COLORS[stageFor(score).id] } }}
+              className={styles.slider}
             />
-            <Space style={{ marginTop: 16 }}>
-              <Typography.Text>
-                New: <b>{score}</b> <StageTag score={score} />
-              </Typography.Text>
+            <div className={styles.adjustActions}>
+              <Button onClick={() => setScore(user.affection)} disabled={score === user.affection}>
+                Reset
+              </Button>
               <Button type="primary" disabled={score === user.affection} loading={pending} onClick={confirmScore}>
                 Save
               </Button>
-              <Button disabled={score === user.affection} onClick={() => setScore(user.affection)}>
-                Undo
-              </Button>
-            </Space>
-          </Card>
-        </Col>
-        <Col xs={24} lg={12}>
-          <Card
-            title={`What she remembers (${facts.length})`}
-            extra={<Button danger onClick={confirmForget}>Forget member…</Button>}
-          >
-            <List
-              size="small"
-              dataSource={[...facts].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "impression" ? -1 : 1))}
-              locale={{ emptyText: <Empty description="Nothing yet" image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
-              renderItem={(f) => (
-                <List.Item
-                  actions={[
-                    <Popconfirm
-                      key="del"
-                      title="Delete this memory?"
-                      okText="Delete"
-                      okButtonProps={{ danger: true }}
-                      onConfirm={() => run(() => deleteFactAction(user.id, f.id), "Memory deleted")}
-                    >
-                      <Button type="text" danger icon={<DeleteOutlined />} aria-label="Delete memory" />
-                    </Popconfirm>,
-                  ]}
-                >
-                  <Space align="start">
-                    {f.kind === "impression" ? <Tag color="magenta">Her feeling</Tag> : <Tag>Fact</Tag>}
-                    <span style={f.kind === "impression" ? { fontStyle: "italic" } : undefined}>{f.content}</span>
-                  </Space>
-                </List.Item>
-              )}
-            />
-          </Card>
-        </Col>
-      </Row>
+            </div>
+          </Section>
 
-      <Card title="Recent conversation (last 50)">
-        {messages.length === 0 ? (
-          <Empty description="No messages" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-        ) : (
-          <Space direction="vertical" style={{ width: "100%" }}>
-            {messages.map((m) => (
-              <div key={m.id} style={{ display: "flex", justifyContent: m.role === "user" ? "flex-start" : "flex-end" }}>
-                <div
-                  style={{
-                    maxWidth: "75%",
-                    padding: "8px 12px",
-                    borderRadius: 10,
-                    background: m.role === "user" ? "#f5f5f5" : "#fde7ef",
-                  }}
-                >
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {m.role === "user" ? user.displayName ?? user.username : "Zero Two"} · {fmt(m.createdAt)}
-                  </Typography.Text>
-                  <div style={{ whiteSpace: "pre-wrap" }}>{m.content}</div>
-                </div>
+          <Section title="History" extra={events.length ? `${events.length}` : undefined} flush>
+            {events.length === 0 ? (
+              <p className={`${styles.empty} ${styles.pad}`}>No changes yet.</p>
+            ) : (
+              <ol className={styles.history}>
+                {events.slice(0, 30).map((e) => (
+                  <li key={e.id}>
+                    <span className={`${styles.delta} ${e.delta > 0 ? styles.up : styles.down}`}>{signed(e.delta)}</span>
+                    <span className={styles.after}>→ {signed(e.scoreAfter)}</span>
+                    <span className={styles.reason}>{e.reason ?? "—"}</span>
+                    <span className={styles.when}>
+                      <Time value={e.createdAt} />
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Section>
+
+          <Section title="Talked about" flush>
+            {mentions.length === 0 ? (
+              <p className={`${styles.empty} ${styles.pad}`}>No one has asked about them, and they haven’t asked about anyone.</p>
+            ) : (
+              <ul className={styles.mentions}>
+                {mentions.map((m) => (
+                  <li key={m.id}>
+                    <div className={styles.mentionHead}>
+                      {m.direction === "asked_about_them" ? (
+                        <span>
+                          <Link href={`/users/${m.otherUserId}`}>{m.otherName}</Link> asked about them
+                        </span>
+                      ) : (
+                        <span>
+                          Asked about <Link href={`/users/${m.otherUserId}`}>{m.otherName}</Link>
+                        </span>
+                      )}
+                      <span className={styles.when}>
+                        <Time value={m.createdAt} />
+                      </span>
+                    </div>
+                    <p className={styles.snippet}>“{m.snippet}”</p>
+                    {m.direction === "asked_about_them" && (
+                      <span className={m.toldAt ? styles.told : styles.pending}>
+                        {m.toldAt ? "She told them" : "Not told yet"}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+
+          <Section title="Forget member" tone="danger">
+            <p className={styles.dangerText}>Wipe everything she remembers about {name}. Affection can be kept.</p>
+            <Button danger onClick={confirmForget}>
+              Forget {name}…
+            </Button>
+          </Section>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+function Conversation({ messages, name }: { messages: UserDetail["messages"]; name: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  // Start at the newest message.
+  useEffect(() => {
+    if (box.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [messages.length]);
+
+  if (messages.length === 0) {
+    return <Empty description="No messages yet" image={Empty.PRESENTED_IMAGE_SIMPLE} className={styles.pad} />;
+  }
+
+  let lastDay = "";
+  let lastRole = "";
+  return (
+    <div ref={box} className={styles.chat}>
+      {messages.map((m) => {
+        const day = formatDay(m.createdAt);
+        const newDay = day !== lastDay;
+        const showName = newDay || m.role !== lastRole;
+        lastDay = day;
+        lastRole = m.role;
+        const mine = m.role === "assistant";
+        return (
+          <div key={m.id}>
+            {newDay && (
+              <div className={styles.day} suppressHydrationWarning>
+                {day}
               </div>
-            ))}
-          </Space>
-        )}
-      </Card>
-
-      <Card title="Talked about (same server)">
-        <Table
-          rowKey="id"
-          size="small"
-          dataSource={mentions}
-          pagination={{ pageSize: 10, hideOnSinglePage: true }}
-          locale={{ emptyText: "No one has asked about them, and they haven't asked about anyone." }}
-          columns={[
-            { title: "When", dataIndex: "createdAt", render: fmt },
-            {
-              title: "Who",
-              key: "who",
-              render: (_, m) =>
-                m.direction === "asked_about_them" ? (
-                  <span>
-                    <Link href={`/users/${m.otherUserId}`}>{m.otherName}</Link> asked about them
-                  </span>
-                ) : (
-                  <span>
-                    They asked about <Link href={`/users/${m.otherUserId}`}>{m.otherName}</Link>
-                  </span>
-                ),
-            },
-            { title: "Said", dataIndex: "snippet", render: (s: string) => <Typography.Text italic>“{s}”</Typography.Text> },
-            {
-              title: "Told",
-              key: "told",
-              render: (_, m) =>
-                m.direction === "asked_about_them" ? (
-                  m.toldAt ? <Tag color="green">Told {fmt(m.toldAt)}</Tag> : <Tag color="gold">Not told yet</Tag>
-                ) : (
-                  "—"
-                ),
-            },
-          ]}
-        />
-      </Card>
-
-      <Card title="Relationship history">
-        <Table
-          rowKey="id"
-          size="small"
-          dataSource={events}
-          pagination={{ pageSize: 10, hideOnSinglePage: true }}
-          columns={[
-            { title: "When", dataIndex: "createdAt", render: fmt },
-            {
-              title: "Change",
-              dataIndex: "delta",
-              render: (d: number) => <Tag color={d > 0 ? "green" : "red"}>{d > 0 ? `+${d}` : d}</Tag>,
-            },
-            { title: "Score after", dataIndex: "scoreAfter", render: (s: number) => <AffectionBar score={s} /> },
-            { title: "Source", dataIndex: "reason", render: (r: string | null) => <Tag>{r ?? "—"}</Tag> },
-          ]}
-        />
-      </Card>
-    </Space>
+            )}
+            <div className={`${styles.msg} ${mine ? styles.her : styles.them}`}>
+              {showName && <span className={styles.sender}>{mine ? "Zero Two" : name}</span>}
+              <div className={styles.bubble}>{m.content}</div>
+              <time className={styles.time} dateTime={new Date(m.createdAt).toISOString()} suppressHydrationWarning>
+                {formatTime(m.createdAt)}
+              </time>
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 }

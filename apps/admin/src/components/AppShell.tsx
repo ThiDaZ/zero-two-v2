@@ -1,40 +1,96 @@
 "use client";
 
-import { HeartOutlined, TeamOutlined } from "@ant-design/icons";
-import { App, ConfigProvider, Layout, Menu, Typography } from "antd";
+import { DesktopOutlined, HeartOutlined, LogoutOutlined, MoonOutlined, SunOutlined, TeamOutlined } from "@ant-design/icons";
+import { Tooltip } from "antd";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { ThemeChoice } from "@/lib/theme";
+import { logoutAction } from "@/server/auth";
+import styles from "./AppShell.module.css";
+import { useTheme } from "./ThemeProvider";
 
 const NAV = [
-  { key: "/users", icon: <TeamOutlined />, label: <Link href="/users">Members</Link> },
-  { key: "/persona", icon: <HeartOutlined />, label: <Link href="/persona">Persona</Link> },
+  { href: "/users", icon: <TeamOutlined />, label: "Members" },
+  { href: "/persona", icon: <HeartOutlined />, label: "Persona" },
 ];
+
+const THEME_OPTIONS: { value: ThemeChoice; label: string; icon: React.ReactNode }[] = [
+  { value: "system", label: "System", icon: <DesktopOutlined /> },
+  { value: "light", label: "Light", icon: <SunOutlined /> },
+  { value: "dark", label: "Dark", icon: <MoonOutlined /> },
+];
+
+function ThemeSwitch() {
+  const { choice, setChoice } = useTheme();
+  return (
+    <div className={styles.themeSwitch} role="radiogroup" aria-label="Theme">
+      {THEME_OPTIONS.map((o) => (
+        <Tooltip key={o.value} title={o.label} mouseEnterDelay={0.4}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={choice === o.value}
+            aria-label={`${o.label} theme`}
+            className={`${styles.themeOption} ${choice === o.value ? styles.themeOn : ""}`}
+            onClick={() => setChoice(o.value)}
+          >
+            {o.icon}
+          </button>
+        </Tooltip>
+      ))}
+    </div>
+  );
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const active = NAV.find((n) => pathname.startsWith(n.key))?.key ?? "/users";
+
+  // The login page is full-screen: no sidebar.
+  if (pathname === "/login") return <>{children}</>;
 
   return (
-    <ConfigProvider
-      theme={{
-        token: { colorPrimary: "#e0457b", fontSize: 15, borderRadius: 8 },
-        components: { Layout: { siderBg: "#1f1a24", headerBg: "#ffffff" } },
-      }}
-    >
-      <App>
-        <Layout style={{ minHeight: "100vh" }}>
-          <Layout.Sider width={220} breakpoint="lg" collapsedWidth={0}>
-            <div style={{ padding: "20px 20px 12px" }}>
-              <Typography.Title level={4} style={{ color: "#ff8fb3", margin: 0 }}>
-                Zero Two
-              </Typography.Title>
-              <Typography.Text style={{ color: "#bfb6c7" }}>Admin</Typography.Text>
-            </div>
-            <Menu theme="dark" mode="inline" selectedKeys={[active]} items={NAV} style={{ background: "transparent" }} />
-          </Layout.Sider>
-          <Layout.Content style={{ padding: 24, maxWidth: 1200, width: "100%" }}>{children}</Layout.Content>
-        </Layout>
-      </App>
-    </ConfigProvider>
+    <div className={styles.shell}>
+      <aside className={styles.sidebar}>
+        <Link href="/users" className={styles.brand}>
+          <Image src="/zero-two.webp" alt="" width={32} height={32} priority className={styles.mark} />
+          <span>
+            <span className={styles.brandName}>Zero Two</span>
+            <span className={styles.brandSub}>Admin</span>
+          </span>
+        </Link>
+
+        <nav className={styles.nav} aria-label="Main">
+          {NAV.map((n) => {
+            const active = pathname.startsWith(n.href);
+            return (
+              <Link
+                key={n.href}
+                href={n.href}
+                className={`${styles.navItem} ${active ? styles.active : ""}`}
+                aria-current={active ? "page" : undefined}
+              >
+                <span className={styles.navIcon}>{n.icon}</span>
+                {n.label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className={styles.footer}>
+          <ThemeSwitch />
+          <form action={logoutAction}>
+            <button type="submit" className={styles.navItem}>
+              <span className={styles.navIcon}>
+                <LogoutOutlined />
+              </span>
+              Log out
+            </button>
+          </form>
+        </div>
+      </aside>
+
+      <main className={styles.content}>{children}</main>
+    </div>
   );
 }

@@ -1,0 +1,223 @@
+.shell {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--zt-bg);
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 12px;
+  background: var(--zt-sidebar);
+  border-right: 1px solid var(--zt-border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 20px;
+  color: inherit;
+}
+
+.brand:hover {
+  color: inherit;
+}
+
+.mark {
+  border-radius: 50%;
+  object-fit: cover;
+  outline: 1px solid var(--zt-image-outline);
+  outline-offset: -1px;
+  flex: none;
+}
+
+.brandName {
+  display: block;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.2;
+  color: var(--zt-text);
+}
+
+.brandSub {
+  display: block;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--zt-muted);
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--zt-text-2);
+  text-align: left;
+  cursor: pointer;
+  transition-property: background-color, color;
+  transition-duration: 120ms;
+  transition-timing-function: ease-out;
+}
+
+.navItem:hover {
+  background: var(--zt-hover-overlay);
+  color: var(--zt-text);
+}
+
+.navItem:focus-visible {
+  outline: 2px solid var(--zt-accent);
+  outline-offset: 1px;
+}
+
+.active,
+.active:hover {
+  background: var(--zt-accent-soft);
+  color: var(--zt-accent-strong);
+}
+
+.navIcon {
+  display: inline-flex;
+  width: 18px;
+  justify-content: center;
+  font-size: 16px;
+  opacity: 0.85;
+}
+
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--zt-border);
+}
+
+/* System / Light / Dark */
+.themeSwitch {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--zt-hover-overlay);
+}
+
+.themeOption {
+  display: inline-grid;
+  place-items: center;
+  height: 30px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--zt-muted);
+  font-size: 14px;
+  cursor: pointer;
+  transition-property: background-color, color, box-shadow;
+  transition-duration: 120ms;
+  transition-timing-function: ease-out;
+}
+
+.themeOption:hover {
+  color: var(--zt-text);
+}
+
+.themeOption:focus-visible {
+  outline: 2px solid var(--zt-accent);
+  outline-offset: 1px;
+}
+
+.themeOn,
+.themeOn:hover {
+  background: var(--zt-surface);
+  color: var(--zt-text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 1px var(--zt-border);
+}
+
+.content {
+  min-width: 0;
+  width: 100%;
+  max-width: 1180px;
+  padding: 32px 40px 56px;
+}
+
+/* Narrow screens: the sidebar becomes a top bar. */
+@media (max-width: 860px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+  .sidebar {
+    position: sticky;
+    z-index: 10;
+    height: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--zt-border);
+  }
+  .brand {
+    padding: 0 8px 0 0;
+  }
+  .brand > span {
+    display: none;
+  }
+  .nav {
+    flex-direction: row;
+    justify-content: flex-end;
+  }
+  .navItem {
+    width: auto;
+  }
+  .footer {
+    flex-direction: row;
+    align-items: center;
+    padding: 0;
+    border: 0;
+  }
+  .themeSwitch {
+    grid-template-columns: repeat(3, 28px);
+  }
+  .themeOption {
+    height: 26px;
+  }
+  .footer .navItem {
+    font-size: 0;
+    gap: 0;
+  }
+  .content {
+    padding: 24px 16px 40px;
+  }
+}
+
+/* Phones: icon-only nav (labels stay as accessible names). */
+@media (max-width: 480px) {
+  .nav .navItem {
+    font-size: 0;
+    gap: 0;
+    padding: 0 10px;
+  }
+  .nav .navIcon {
+    font-size: 17px;
+  }
+}
