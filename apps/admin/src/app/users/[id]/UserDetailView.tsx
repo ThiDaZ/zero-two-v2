@@ -93,10 +93,10 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
             <StageTag score={user.affection} />
           </dd>
         </div>
-        <div>
+        <div className={styles.statAffection}>
           <dt>Affection</dt>
           <dd>
-            <AffectionBar score={user.affection} width={120} />
+            <AffectionBar score={user.affection} fluid />
           </dd>
         </div>
         <div>

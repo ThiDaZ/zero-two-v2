@@ -31,7 +31,7 @@
 .mark {
   border-radius: 50%;
   object-fit: cover;
-  outline: 1px solid oklch(0 0 0 / 0.1);
+  outline: 1px solid var(--zt-image-outline);
   outline-offset: -1px;
   flex: none;
 }
@@ -71,7 +71,7 @@
   font: inherit;
   font-size: 14.5px;
   font-weight: 500;
-  color: #4a424d;
+  color: var(--zt-text-2);
   text-align: left;
   cursor: pointer;
   transition-property: background-color, color;
@@ -80,7 +80,7 @@
 }
 
 .navItem:hover {
-  background: rgb(0 0 0 / 0.04);
+  background: var(--zt-hover-overlay);
   color: var(--zt-text);
 }
 
@@ -104,8 +104,52 @@
 }
 
 .footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   padding-top: 12px;
   border-top: 1px solid var(--zt-border);
+}
+
+/* System / Light / Dark */
+.themeSwitch {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--zt-hover-overlay);
+}
+
+.themeOption {
+  display: inline-grid;
+  place-items: center;
+  height: 30px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--zt-muted);
+  font-size: 14px;
+  cursor: pointer;
+  transition-property: background-color, color, box-shadow;
+  transition-duration: 120ms;
+  transition-timing-function: ease-out;
+}
+
+.themeOption:hover {
+  color: var(--zt-text);
+}
+
+.themeOption:focus-visible {
+  outline: 2px solid var(--zt-accent);
+  outline-offset: 1px;
+}
+
+.themeOn,
+.themeOn:hover {
+  background: var(--zt-surface);
+  color: var(--zt-text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 1px var(--zt-border);
 }
 
 .content {
@@ -119,6 +163,7 @@
 @media (max-width: 860px) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
   }
   .sidebar {
     position: sticky;
@@ -145,8 +190,16 @@
     width: auto;
   }
   .footer {
+    flex-direction: row;
+    align-items: center;
     padding: 0;
     border: 0;
+  }
+  .themeSwitch {
+    grid-template-columns: repeat(3, 28px);
+  }
+  .themeOption {
+    height: 26px;
   }
   .footer .navItem {
     font-size: 0;
@@ -154,5 +207,17 @@
   }
   .content {
     padding: 24px 16px 40px;
+  }
+}
+
+/* Phones: icon-only nav (labels stay as accessible names). */
+@media (max-width: 480px) {
+  .nav .navItem {
+    font-size: 0;
+    gap: 0;
+    padding: 0 10px;
+  }
+  .nav .navIcon {
+    font-size: 17px;
   }
 }

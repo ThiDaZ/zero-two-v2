@@ -24,7 +24,7 @@
   position: relative;
   height: 6px;
   border-radius: 3px;
-  background: rgb(0 0 0 / 0.07);
+  background: var(--zt-track);
   flex: none;
 }
 
@@ -36,7 +36,18 @@
   top: -2px;
   bottom: -2px;
   width: 1px;
-  background: rgb(0 0 0 / 0.22);
+  background: var(--zt-track-zero);
+}
+
+.fluid {
+  display: flex;
+  width: 100%;
+}
+
+.fluid .track {
+  flex: 1 1 auto;
+  min-width: 48px;
+  max-width: 220px;
 }
 
 .fill {
