@@ -1,8 +1,12 @@
-import { and, desc, eq, guildMembers, inArray, memories, ne, users, type Db } from "@zt/db";
+import { and, desc, eq, guildMembers, inArray, isNull, memberMentions, memories, ne, users, type Db } from "@zt/db";
 import { canShareOthersFacts, stageFor, type Stage } from "./relationship";
 
 export const MAX_PEOPLE_PER_MESSAGE = 3;
 export const FACTS_PER_PERSON = 5;
+export const IMPRESSIONS_PER_PERSON = 2;
+/** "While you were away": at most this many askers, with their latest few messages each. */
+export const MAX_AWAY_ASKERS = 3;
+export const SNIPPETS_PER_ASKER = 3;
 const MIN_NAME_LENGTH = 3;
 
 export interface MemberName {
@@ -103,6 +107,8 @@ export interface KnownPerson {
   score: number;
   /** Empty when the asker isn't trusted enough to hear them. */
   facts: string[];
+  /** Her own feelings about them (also withheld from untrusted askers). */
+  impressions: string[];
 }
 
 export interface PeopleContext {
@@ -143,13 +149,15 @@ export async function getMentionedPeople(
   );
   if (ids.length === 0) return { people: [], factsShared };
 
-  const factRows = factsShared
+  const memoryRows = factsShared
     ? await db
-        .select({ userId: memories.userId, content: memories.content })
+        .select({ userId: memories.userId, kind: memories.kind, content: memories.content })
         .from(memories)
         .where(inArray(memories.userId, ids))
         .orderBy(desc(memories.createdAt), desc(memories.id))
     : [];
+  const pick = (id: string, kind: "fact" | "impression", n: number) =>
+    memoryRows.filter((m) => m.userId === id && m.kind === kind).slice(0, n).map((m) => m.content);
 
   const people = ids.map((id) => {
     const r = rows.find((x) => x.userId === id)!;
@@ -158,8 +166,90 @@ export async function getMentionedPeople(
       name: r.serverName ?? r.globalName ?? r.username,
       stage: stageFor(r.affection),
       score: r.affection,
-      facts: factRows.filter((f) => f.userId === id).slice(0, FACTS_PER_PERSON).map((f) => f.content),
+      facts: pick(id, "fact", FACTS_PER_PERSON),
+      impressions: pick(id, "impression", IMPRESSIONS_PER_PERSON),
     };
   });
   return { people, factsShared };
+}
+
+export interface AwayNewsItem {
+  askerId: string;
+  askerName: string;
+  /** How she feels about the asker. */
+  stage: Stage;
+  score: number;
+  impressions: string[];
+  /** What the asker said, oldest → newest (latest few). */
+  snippets: string[];
+  /** Total times this asker brought them up while they were away. */
+  count: number;
+}
+
+export interface AwayNews {
+  /** member_mentions rows covered by `items`; mark them told after she replies. */
+  ids: number[];
+  items: AwayNewsItem[];
+}
+
+const NO_NEWS: AwayNews = { ids: [], items: [] };
+
+/**
+ * "While you were away, X asked about you": pending mentions about this member in
+ * THIS server. Only shared with members she's at least Friendly with; otherwise
+ * they stay pending until she is.
+ */
+export async function getAwayNews(
+  db: Db,
+  input: { guildId: string | null; userId: string; listenerScore: number },
+): Promise<AwayNews> {
+  if (!input.guildId || !canShareOthersFacts(input.listenerScore)) return NO_NEWS;
+
+  const rows = await db
+    .select({
+      id: memberMentions.id,
+      byUserId: memberMentions.byUserId,
+      snippet: memberMentions.snippet,
+      createdAt: memberMentions.createdAt,
+      serverName: guildMembers.displayName,
+      globalName: users.displayName,
+      username: users.username,
+      affection: users.affection,
+    })
+    .from(memberMentions)
+    .innerJoin(users, eq(users.id, memberMentions.byUserId))
+    .leftJoin(guildMembers, and(eq(guildMembers.guildId, memberMentions.guildId), eq(guildMembers.userId, memberMentions.byUserId)))
+    .where(
+      and(
+        eq(memberMentions.guildId, input.guildId),
+        eq(memberMentions.aboutUserId, input.userId),
+        isNull(memberMentions.toldAt),
+      ),
+    )
+    .orderBy(desc(memberMentions.createdAt), desc(memberMentions.id))
+    .limit(50);
+  if (rows.length === 0) return NO_NEWS;
+
+  // Group by asker, most recent askers first.
+  const askerIds = [...new Set(rows.map((r) => r.byUserId))].slice(0, MAX_AWAY_ASKERS);
+  const impressionRows = await db
+    .select({ userId: memories.userId, content: memories.content })
+    .from(memories)
+    .where(and(inArray(memories.userId, askerIds), eq(memories.kind, "impression")))
+    .orderBy(desc(memories.createdAt), desc(memories.id));
+
+  const items = askerIds.map((askerId) => {
+    const mine = rows.filter((r) => r.byUserId === askerId);
+    const r = mine[0]!;
+    return {
+      askerId,
+      askerName: r.serverName ?? r.globalName ?? r.username,
+      stage: stageFor(r.affection),
+      score: r.affection,
+      impressions: impressionRows.filter((i) => i.userId === askerId).slice(0, IMPRESSIONS_PER_PERSON).map((i) => i.content),
+      snippets: mine.slice(0, SNIPPETS_PER_ASKER).reverse().map((m) => m.snippet),
+      count: mine.length,
+    };
+  });
+  return { ids: rows.filter((r) => askerIds.includes(r.byUserId)).map((r) => r.id), items };
 }

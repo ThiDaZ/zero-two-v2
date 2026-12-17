@@ -35,7 +35,13 @@ export const messages = pgTable(
   (t) => [index("messages_user_created_idx").on(t.userId, t.createdAt)],
 );
 
-/** Long-term facts she remembers about a user ("likes pizza", "calls himself Hiro"). */
+/**
+ * What she remembers about a user.
+ * - fact: something they told her about themselves ("Has a cat named Mochi").
+ * - impression: her own first-person feeling about them ("Pushy. Tried to scare me.").
+ */
+export const memoryKind = pgEnum("memory_kind", ["fact", "impression"]);
+
 export const memories = pgTable(
   "memories",
   {
@@ -43,6 +49,7 @@ export const memories = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    kind: memoryKind("kind").notNull().default("fact"),
     content: text("content").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -87,3 +94,27 @@ export const guildMembers = pgTable(
   },
   (t) => [primaryKey({ columns: [t.guildId, t.userId] }), index("guild_members_guild_idx").on(t.guildId)],
 );
+
+/**
+ * "Someone asked me about you": logged when a member talks about another member
+ * of the same server. She brings it up the next time that member chats (toldAt set then).
+ */
+export const memberMentions = pgTable(
+  "member_mentions",
+  {
+    id: serial("id").primaryKey(),
+    guildId: text("guild_id").notNull(),
+    aboutUserId: text("about_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    byUserId: text("by_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    snippet: text("snippet").notNull(), // what the asker said (trimmed)
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    toldAt: timestamp("told_at", { withTimezone: true }),
+  },
+  (t) => [index("member_mentions_about_idx").on(t.guildId, t.aboutUserId, t.toldAt)],
+);
+
+export type MemberMention = typeof memberMentions.$inferSelect;

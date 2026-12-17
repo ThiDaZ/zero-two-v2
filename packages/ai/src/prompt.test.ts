@@ -10,18 +10,30 @@ const base: PromptInput = {
   history: [],
   message: "do you know thidas?",
 };
-const thidas = { userId: "1", name: "Thidas", stage: STAGES[2]!, score: 25, facts: ["Makes honey toast"] };
+const thidas = {
+  userId: "1",
+  name: "Thidas",
+  stage: STAGES[2]!,
+  score: 25,
+  facts: ["Makes honey toast"],
+  impressions: ["Says my horns are awesome. Sweet."],
+};
 
 describe("buildPrompt: other people", () => {
-  it("lists known server members with facts when allowed", () => {
+  it("lists known server members with facts and her feelings when allowed", () => {
     const p = buildPrompt({ ...base, inServer: true, others: { people: [thidas], factsShared: true } });
     expect(p).toContain("- Thidas: a member of this server you know");
     expect(p).toContain("Makes honey toast");
+    expect(p).toContain("Says my horns are awesome");
     expect(p).not.toContain("don't trust Alt enough");
   });
 
   it("tells her to keep facts private when the asker isn't trusted", () => {
-    const p = buildPrompt({ ...base, inServer: true, others: { people: [{ ...thidas, facts: [] }], factsShared: false } });
+    const p = buildPrompt({
+      ...base,
+      inServer: true,
+      others: { people: [{ ...thidas, facts: [], impressions: [] }], factsShared: false },
+    });
     expect(p).toContain("don't trust Alt enough");
     expect(p).not.toContain("Makes honey toast");
   });
@@ -36,5 +48,50 @@ describe("buildPrompt: other people", () => {
     const p = buildPrompt({ ...base, inServer: false });
     expect(p).toContain("This is a private DM");
     expect(p).not.toContain("Thidas:");
+  });
+});
+
+describe("buildPrompt: impressions and away news", () => {
+  it("includes her private notes about the speaker", () => {
+    const p = buildPrompt({ ...base, inServer: true, impressions: ["Pushy. Tried to scare me."] });
+    expect(p).toContain("HOW YOU FEEL ABOUT ALT");
+    expect(p).toContain("- Pushy. Tried to scare me.");
+  });
+
+  it("tells the speaker who asked about them while away", () => {
+    const p = buildPrompt({
+      ...base,
+      speakerName: "ThiDaZ",
+      inServer: true,
+      awayNews: {
+        ids: [1, 2],
+        items: [
+          {
+            askerId: "9",
+            askerName: "chopsticks",
+            stage: STAGES[1]!,
+            score: -11,
+            impressions: ["Pushy pest. Threatened me."],
+            snippets: ["do you know thidaz", "DO YOU KNOW THIDAZ"],
+            count: 2,
+          },
+        ],
+      },
+    });
+    expect(p).toContain("=== WHILE THIDAZ WAS AWAY ===");
+    expect(p).toContain("chopsticks asked about ThiDaZ 2 times");
+    expect(p).toContain('"DO YOU KNOW THIDAZ"');
+    expect(p).toContain("Pushy pest. Threatened me.");
+    expect(p).toContain("Bring it up naturally");
+  });
+
+  it("has no away section in DMs or when there's no news", () => {
+    expect(buildPrompt({ ...base, inServer: true })).not.toContain("WAS AWAY");
+    const dm = buildPrompt({
+      ...base,
+      inServer: false,
+      awayNews: { ids: [1], items: [{ askerId: "9", askerName: "x", stage: STAGES[1]!, score: 0, impressions: [], snippets: ["hi"], count: 1 }] },
+    });
+    expect(dm).not.toContain("WAS AWAY");
   });
 });

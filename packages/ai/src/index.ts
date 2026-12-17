@@ -1,5 +1,5 @@
 import { listEnv, optionalEnv, requireEnv } from "@zt/config";
-import { stageFor, type ChatContext, type PeopleContext } from "@zt/core";
+import { stageFor, type AwayNews, type ChatContext, type PeopleContext } from "@zt/core";
 import { buildPrompt } from "./prompt";
 import { parseModelOutput, type ParsedReply } from "./parse";
 import { createGeminiProvider } from "./providers/gemini";
@@ -33,20 +33,24 @@ export interface GenerateReplyInput {
   message: string;
   /** Other members of this server mentioned in the message. */
   others?: PeopleContext;
+  /** Who asked about the speaker while they were away. */
+  awayNews?: AwayNews;
   /** Whether the message came from a server (false = DM). */
   inServer: boolean;
 }
 
 export async function generateReply(input: GenerateReplyInput): Promise<ParsedReply> {
-  const { user, facts, history } = input.context;
+  const { user, facts, impressions, history } = input.context;
   const prompt = buildPrompt({
     speakerName: input.speakerName,
     stage: stageFor(user.affection),
     score: user.affection,
     facts,
+    impressions,
     history,
     message: input.message,
     others: input.others,
+    awayNews: input.awayNews,
     inServer: input.inServer,
   });
   const raw = await input.provider.generate(prompt);
