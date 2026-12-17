@@ -28,7 +28,8 @@ packages/
    - `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_GUILD_ID`. In the Discord Developer Portal → Bot, enable the **Message Content Intent**.
    - `GEMINI_API_KEY` from https://aistudio.google.com/apikey
    - `DATABASE_URL`: Neon → your project → Connect → connection string
-   - `ADMIN_PASSWORD`: the admin stays locked until this is set
+   - `ADMIN_USER` / `ADMIN_PASSWORD`: your admin login
+   - `ADMIN_SESSION_SECRET`: 32+ random characters (`openssl rand -base64 32`) used to sign the login cookie. The admin shows "locked" until both the password and this are set.
 3. **Database:** `pnpm db:migrate`
 4. **Slash commands:** `pnpm commands:deploy` (registers them instantly to `DISCORD_GUILD_ID`)
 5. **Run:** `pnpm dev` starts the bot and the admin (http://localhost:3100). Use `pnpm dev:bot` or `pnpm dev:admin` for just one.
@@ -67,7 +68,7 @@ Invite the bot with the `bot` + `applications.commands` scopes and these permiss
 - Dependabot opens weekly dependency PRs against `dev`.
 
 ## Later (not in MVP)
-- Discord OAuth login for the admin (replaces basic auth)
+- Discord OAuth login for the admin (alongside the password login)
 - Persona editing from the admin
 - RAG (`pgvector`) once lore or per-user memories get large
 - Fine-tuned Gemma (LoRA) served from an HF Inference Endpoint or Ollama: add a provider in `packages/ai/src/providers/`

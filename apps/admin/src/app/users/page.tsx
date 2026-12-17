@@ -1,9 +1,11 @@
+import { requireAdmin } from "@/server/guard";
 import { listUsers, type UserRow } from "@/server/queries";
 import { UsersTable } from "./UsersTable";
 
 export const dynamic = "force-dynamic";
 
 export default async function UsersPage() {
+  await requireAdmin(); // outside the try below, so the redirect isn't swallowed
   let rows: UserRow[] = [];
   let error: string | null = null;
   try {
