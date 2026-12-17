@@ -33,7 +33,7 @@
   justify-content: start;
   gap: 0;
   margin: 0 0 24px;
-  background: #fff;
+  background: var(--zt-surface);
   border: 1px solid var(--zt-border);
   border-radius: 12px;
 }
@@ -106,7 +106,7 @@
 }
 
 .memory:hover {
-  background: #faf6f8;
+  background: var(--zt-hover);
 }
 
 .kindFact,
@@ -121,7 +121,7 @@
 }
 
 .feeling {
-  color: #3b343e;
+  color: var(--zt-text-2);
 }
 
 /* Delete only appears on hover/focus so the list reads as text. */
@@ -138,7 +138,7 @@
 }
 
 .rowAction:hover {
-  color: #c0392b !important;
+  color: var(--zt-negative) !important;
 }
 
 @media (hover: none) {
@@ -202,20 +202,20 @@
 }
 
 .them .bubble {
-  background: #f2eef0;
+  background: var(--zt-bubble-them);
   border-bottom-left-radius: 4px;
 }
 
 .her .bubble {
-  background: #fce8ef;
-  color: #3a1d2a;
+  background: var(--zt-bubble-her);
+  color: var(--zt-bubble-her-text);
   border-bottom-right-radius: 4px;
 }
 
 .time {
   margin: 2px 4px 0;
   font-size: 11px;
-  color: #a39aa6;
+  color: var(--zt-faint);
   font-variant-numeric: tabular-nums;
 }
 
@@ -277,7 +277,7 @@
   padding: 6px 0;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
-  border-bottom: 1px solid #f3eef1;
+  border-bottom: 1px solid var(--zt-divider);
 }
 
 .history li:last-child {
@@ -289,15 +289,15 @@
 }
 
 .up {
-  color: #2f8a5b;
+  color: var(--zt-positive);
 }
 
 .down {
-  color: #c0392b;
+  color: var(--zt-negative);
 }
 
 .after {
-  color: #4a424d;
+  color: var(--zt-text-2);
 }
 
 .reason {
@@ -322,7 +322,7 @@
 
 .mentions li {
   padding: 10px 0;
-  border-bottom: 1px solid #f3eef1;
+  border-bottom: 1px solid var(--zt-divider);
   font-size: 14px;
 }
 
@@ -338,7 +338,7 @@
 
 .snippet {
   margin: 4px 0 6px;
-  color: #4a424d;
+  color: var(--zt-text-2);
   text-wrap: pretty;
 }
 
@@ -349,11 +349,11 @@
 }
 
 .told {
-  color: #2f8a5b;
+  color: var(--zt-positive);
 }
 
 .pending {
-  color: #a86b00;
+  color: var(--zt-warning);
 }
 
 /* ── Danger ───────────────────────────────── */

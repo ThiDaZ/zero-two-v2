@@ -44,14 +44,14 @@
 }
 
 .section {
-  background: #fff;
+  background: var(--zt-surface);
   border: 1px solid var(--zt-border);
   border-radius: 12px;
   min-width: 0;
 }
 
 .danger {
-  border-color: rgb(192 57 43 / 0.28);
+  border-color: var(--zt-danger-border);
 }
 
 .sectionHead {
