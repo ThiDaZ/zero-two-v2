@@ -2,6 +2,7 @@
 
 import { HeartOutlined, LogoutOutlined, TeamOutlined } from "@ant-design/icons";
 import { App, Button, ConfigProvider, Layout, Menu, Typography } from "antd";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { logoutAction } from "@/server/auth";
@@ -35,11 +36,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Layout style={{ minHeight: "100vh" }}>
           <Layout.Sider width={220} breakpoint="lg" collapsedWidth={0}>
             <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-              <div style={{ padding: "20px 20px 12px" }}>
-                <Typography.Title level={4} style={{ color: "#ff8fb3", margin: 0 }}>
-                  Zero Two
-                </Typography.Title>
-                <Typography.Text style={{ color: "#bfb6c7" }}>Admin</Typography.Text>
+              <div style={{ padding: "20px 20px 12px", display: "flex", alignItems: "center", gap: 12 }}>
+                <Image
+                  src="/zero-two.webp"
+                  alt=""
+                  width={40}
+                  height={40}
+                  style={{ borderRadius: "50%", boxShadow: "0 0 0 2px #e0457b", objectFit: "cover" }}
+                />
+                <div>
+                  <Typography.Title level={4} style={{ color: "#ff8fb3", margin: 0, lineHeight: 1.2 }}>
+                    Zero Two
+                  </Typography.Title>
+                  <Typography.Text style={{ color: "#bfb6c7" }}>Admin</Typography.Text>
+                </div>
               </div>
               <Menu theme="dark" mode="inline" selectedKeys={[active]} items={NAV} style={{ background: "transparent", flex: 1 }} />
               <form action={logoutAction} style={{ padding: 16 }}>

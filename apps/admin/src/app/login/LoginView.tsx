@@ -2,6 +2,7 @@
 
 import { LockOutlined, UserOutlined } from "@ant-design/icons";
 import { Alert, Button, Card, Form, Input, Typography } from "antd";
+import Image from "next/image";
 import { startTransition, useActionState, useEffect } from "react";
 import { loginAction, type LoginState } from "@/server/auth";
 import styles from "./login.module.css";
@@ -9,15 +10,6 @@ import styles from "./login.module.css";
 interface Values {
   username: string;
   password: string;
-}
-
-function Horns() {
-  return (
-    <svg className={styles.horns} viewBox="0 0 64 28" aria-hidden="true">
-      <path d="M14 27 C12 18 9 9 3 2 C12 6 19 14 22 26 Z" />
-      <path d="M50 27 C52 18 55 9 61 2 C52 6 45 14 42 26 Z" />
-    </svg>
-  );
 }
 
 export function LoginView({ next, locked }: { next: string; locked: boolean }) {
@@ -43,7 +35,7 @@ export function LoginView({ next, locked }: { next: string; locked: boolean }) {
     <main className={styles.page}>
       <Card className={styles.card} variant="borderless">
         <div className={styles.brand}>
-          <Horns />
+          <Image src="/zero-two.webp" alt="Zero Two" width={96} height={96} priority className={styles.avatar} />
           <Typography.Title level={2} className={styles.title}>
             ZERO TWO <span className={styles.dot}>·</span> <span className={styles.sub}>Admin</span>
           </Typography.Title>
