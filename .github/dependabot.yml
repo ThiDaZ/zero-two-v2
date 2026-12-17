@@ -1,0 +1,28 @@
+version: 2
+updates:
+  # npm packages for the whole pnpm workspace (root lockfile).
+  - package-ecosystem: npm
+    directory: /
+    target-branch: dev # follow feature > dev > main
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Singapore
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      # One PR for all minor/patch bumps; majors still get their own PR to review.
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      actions:
+        patterns: ["*"]
