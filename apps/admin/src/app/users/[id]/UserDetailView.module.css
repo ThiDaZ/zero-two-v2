@@ -1,0 +1,23 @@
+.memories {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.memory {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgb(0 0 0 / 0.06);
+  text-wrap: pretty;
+}
+
+.memory:last-child {
+  border-bottom: 0;
+}
+
+.impression {
+  font-style: italic;
+}

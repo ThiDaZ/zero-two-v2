@@ -9,7 +9,6 @@ import {
   Col,
   Descriptions,
   Empty,
-  List,
   Popconfirm,
   Row,
   Slider,
@@ -24,6 +23,7 @@ import { AFFECTION_MAX, AFFECTION_MIN, STAGES, stageFor } from "@zt/core/relatio
 import { AffectionBar, StageTag } from "@/components/Affection";
 import { deleteFactAction, forgetUserAction, setAffectionAction, type ActionResult } from "@/server/actions";
 import type { UserDetail } from "@/server/queries";
+import styles from "./UserDetailView.module.css";
 
 const fmt = (d: Date | null) => (d ? new Date(d).toLocaleString() : "—");
 const marks = Object.fromEntries(STAGES.map((s) => [s.min, s.emoji]));
@@ -57,7 +57,7 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
     modal.confirm({
       title: `Forget ${user.displayName ?? user.username}?`,
       content: (
-        <Space direction="vertical">
+        <Space orientation="vertical">
           <span>Deletes all chat history, remembered facts, her feelings and "talked about" logs for this member. This cannot be undone.</span>
           <Checkbox onChange={(e) => (reset = e.target.checked)}>Also reset affection to 0</Checkbox>
         </Space>
@@ -69,7 +69,7 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
   };
 
   return (
-    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+    <Space orientation="vertical" size="large" style={{ width: "100%" }}>
       <Link href="/users">
         <ArrowLeftOutlined /> Members
       </Link>
@@ -125,31 +125,28 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
             title={`What she remembers (${facts.length})`}
             extra={<Button danger onClick={confirmForget}>Forget member…</Button>}
           >
-            <List
-              size="small"
-              dataSource={[...facts].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "impression" ? -1 : 1))}
-              locale={{ emptyText: <Empty description="Nothing yet" image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
-              renderItem={(f) => (
-                <List.Item
-                  actions={[
-                    <Popconfirm
-                      key="del"
-                      title="Delete this memory?"
-                      okText="Delete"
-                      okButtonProps={{ danger: true }}
-                      onConfirm={() => run(() => deleteFactAction(user.id, f.id), "Memory deleted")}
-                    >
-                      <Button type="text" danger icon={<DeleteOutlined />} aria-label="Delete memory" />
-                    </Popconfirm>,
-                  ]}
-                >
-                  <Space align="start">
-                    {f.kind === "impression" ? <Tag color="magenta">Her feeling</Tag> : <Tag>Fact</Tag>}
-                    <span style={f.kind === "impression" ? { fontStyle: "italic" } : undefined}>{f.content}</span>
-                  </Space>
-                </List.Item>
-              )}
-            />
+            {facts.length === 0 ? (
+              <Empty description="Nothing yet" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+            ) : (
+              <ul className={styles.memories}>
+                {[...facts]
+                  .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "impression" ? -1 : 1))
+                  .map((f) => (
+                    <li key={f.id} className={styles.memory}>
+                      {f.kind === "impression" ? <Tag color="magenta">Her feeling</Tag> : <Tag>Fact</Tag>}
+                      <span className={f.kind === "impression" ? styles.impression : undefined}>{f.content}</span>
+                      <Popconfirm
+                        title="Delete this memory?"
+                        okText="Delete"
+                        okButtonProps={{ danger: true }}
+                        onConfirm={() => run(() => deleteFactAction(user.id, f.id), "Memory deleted")}
+                      >
+                        <Button type="text" danger size="small" icon={<DeleteOutlined />} aria-label="Delete memory" />
+                      </Popconfirm>
+                    </li>
+                  ))}
+              </ul>
+            )}
           </Card>
         </Col>
       </Row>
@@ -158,7 +155,7 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
         {messages.length === 0 ? (
           <Empty description="No messages" image={Empty.PRESENTED_IMAGE_SIMPLE} />
         ) : (
-          <Space direction="vertical" style={{ width: "100%" }}>
+          <Space orientation="vertical" style={{ width: "100%" }}>
             {messages.map((m) => (
               <div key={m.id} style={{ display: "flex", justifyContent: m.role === "user" ? "flex-start" : "flex-end" }}>
                 <div
