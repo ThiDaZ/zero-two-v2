@@ -36,9 +36,13 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
     if (inFlight.has(userId) || now - (lastReplyAt.get(userId) ?? 0) < USER_COOLDOWN_MS) return;
     inFlight.add(userId);
 
-    try {
-      if ("sendTyping" in message.channel) await message.channel.sendTyping().catch(() => {});
+    // Discord's typing indicator lasts ~10s; refresh it while the model is slow.
+    const channel = message.channel;
+    const typing = "sendTyping" in channel ? () => void channel.sendTyping().catch(() => {}) : () => {};
+    typing();
+    const typingTimer = setInterval(typing, 8000);
 
+    try {
       const db = getDb();
       const speakerName = message.member?.displayName ?? message.author.globalName ?? message.author.username;
       const context = await getChatContext(db, {
@@ -74,6 +78,7 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
         .reply({ content: "Ugh... my head hurts. Try again in a bit, okay?", allowedMentions: { parse: [], repliedUser: false } })
         .catch(() => {});
     } finally {
+      clearInterval(typingTimer);
       inFlight.delete(userId);
     }
   };

@@ -7,7 +7,7 @@ A Discord AI chat bot with Zero Two's personality (*Darling in the FranXX*). Eac
 - **Bot:** Node + TypeScript + discord.js v14 (`apps/bot`)
 - **Admin:** Next.js 16 (full-stack, server actions) + Ant Design 6 (`apps/admin`)
 - **DB:** Postgres on Neon, using Drizzle ORM (`packages/db`)
-- **AI:** Gemma (`gemma-3-27b-it`) via the Gemini API, behind a swappable provider (`packages/ai`)
+- **AI:** Gemma 4 (`gemma-4-26b-a4b-it`) via the Gemini API, with automatic fallback to `gemini-3.1-flash-lite` when Gemma is overloaded or slow. Both sit behind a swappable provider (`packages/ai`).
 
 ```
 apps/
