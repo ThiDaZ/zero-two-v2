@@ -1,34 +1,49 @@
 "use client";
 
-import { Progress, Tag, Tooltip } from "antd";
-import { AFFECTION_MAX, AFFECTION_MIN, stageFor, type StageId } from "@zt/core/relationship";
+import { Tooltip } from "antd";
+import { AFFECTION_MAX, stageFor, type StageId } from "@zt/core/relationship";
+import styles from "./Affection.module.css";
 
+/** One palette for stages, used by the dot, the meter and the persona scale. */
 export const STAGE_COLORS: Record<StageId, string> = {
-  hate: "red",
-  stranger: "default",
-  friendly: "green",
-  close: "magenta",
-  darling: "pink",
+  hate: "#c0392b",
+  stranger: "#8d8592",
+  friendly: "#2f8a5b",
+  close: "#c2417a",
+  darling: "#e0457b",
 };
+
+export const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 
 export function StageTag({ score }: { score: number }) {
   const stage = stageFor(score);
   return (
-    <Tag color={STAGE_COLORS[stage.id]}>
-      {stage.emoji} {stage.label}
-    </Tag>
+    <span className={styles.stage}>
+      <span className={styles.dot} style={{ background: STAGE_COLORS[stage.id] }} aria-hidden="true" />
+      {stage.label}
+    </span>
   );
 }
 
-/** -100..100 mapped onto a 0..100% bar. */
-export function AffectionBar({ score, width = 160 }: { score: number; width?: number }) {
-  const percent = Math.round(((score - AFFECTION_MIN) / (AFFECTION_MAX - AFFECTION_MIN)) * 100);
-  const color = score < -49 ? "#cf1322" : score <= 10 ? "#8c8c8c" : score <= 50 ? "#52c41a" : "#e0457b";
+/** Centred on 0: fills left for negative, right for positive. */
+export function AffectionBar({ score, width = 140 }: { score: number; width?: number }) {
+  const stage = stageFor(score);
+  const half = (Math.min(Math.abs(score), AFFECTION_MAX) / AFFECTION_MAX) * 50;
   return (
-    <Tooltip title={`${score} / ${AFFECTION_MAX}`}>
-      <div style={{ width }}>
-        <Progress percent={percent} strokeColor={color} format={() => score} size="small" />
-      </div>
+    <Tooltip title={`${signed(score)} · ${stage.label}`}>
+      <span className={styles.meter}>
+        <span className={styles.track} style={{ width }} aria-hidden="true">
+          <span
+            className={styles.fill}
+            style={{
+              background: STAGE_COLORS[stage.id],
+              width: `${half}%`,
+              ...(score < 0 ? { right: "50%" } : { left: "50%" }),
+            }}
+          />
+        </span>
+        <span className={styles.value}>{signed(score)}</span>
+      </span>
     </Tooltip>
   );
 }
