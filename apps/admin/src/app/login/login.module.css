@@ -1,0 +1,69 @@
+.page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(1200px 600px at 15% -10%, rgba(255, 143, 179, 0.35), transparent 60%),
+    radial-gradient(900px 500px at 110% 110%, rgba(224, 69, 123, 0.35), transparent 60%),
+    #1f1a24;
+}
+
+.card {
+  width: 100%;
+  max-width: 400px;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+
+.brand {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.horns {
+  width: 56px;
+  height: 26px;
+  fill: #e0457b;
+  margin-bottom: 6px;
+}
+
+.title {
+  margin: 0 !important;
+  letter-spacing: 0.06em;
+  color: #e0457b !important;
+}
+
+.dot {
+  color: #ff8fb3;
+}
+
+.sub {
+  color: #3a2f42;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.tagline {
+  margin: 6px 0 0 !important;
+  color: #8a7d93;
+  font-style: italic;
+}
+
+.alert {
+  margin-bottom: 16px;
+}
+
+.submit {
+  margin-top: 4px;
+  height: 44px;
+  font-weight: 600;
+}
+
+.footnote {
+  display: block;
+  margin-top: 16px;
+  text-align: center;
+  color: #8a7d93;
+  font-size: 13px;
+}
