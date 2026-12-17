@@ -3,6 +3,8 @@ import { STAGES } from "@zt/core/relationship";
 import { requireAdmin } from "@/server/guard";
 import { PersonaView } from "./PersonaView";
 
+export const dynamic = "force-dynamic";
+
 /** Read-only view of the persona and stage rules. Editing comes later. */
 export default async function PersonaPage() {
   await requireAdmin();

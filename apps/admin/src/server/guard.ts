@@ -8,9 +8,11 @@ import { SESSION_COOKIE, readAdminConfig, verifySessionToken } from "./session";
  * redirect; every query and server action checks again here.
  */
 export async function isAdmin(): Promise<boolean> {
+  // Read cookies first, always: it marks the route dynamic, so a page can never be
+  // prerendered at build time as a permanent redirect.
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const cfg = readAdminConfig();
-  if (!cfg) return false;
-  return verifySessionToken(cfg, (await cookies()).get(SESSION_COOKIE)?.value);
+  return !!cfg && verifySessionToken(cfg, token);
 }
 
 /** For server components / queries: bounce to the login page when not signed in. */
