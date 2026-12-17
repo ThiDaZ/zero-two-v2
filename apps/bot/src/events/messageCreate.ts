@@ -1,6 +1,6 @@
 import type { Client, Message } from "discord.js";
 import { generateReply, type TextProvider } from "@zt/ai";
-import { applyDelta, getChatContext, recordExchange } from "@zt/core";
+import { applyDelta, getChatContext, getMentionedPeople, recordExchange } from "@zt/core";
 import { getDb } from "@zt/db";
 import { env, USER_COOLDOWN_MS } from "../env";
 
@@ -20,6 +20,13 @@ function cleanContent(client: Client, message: Message): string {
   const id = client.user?.id;
   return message.content
     .replace(id ? new RegExp(`<@!?${id}>`, "g") : /$^/, "")
+    // Other user mentions → readable names so the model knows who is meant.
+    .replace(/<@!?(\d+)>/g, (raw, uid: string) => {
+      const user = message.mentions.users.get(uid);
+      if (!user) return raw;
+      const name = message.mentions.members?.get(uid)?.displayName ?? user.globalName ?? user.username;
+      return `@${name}`;
+    })
     .trim();
 }
 
@@ -73,7 +80,16 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
         displayName: message.author.globalName,
       });
 
-      const result = await generateReply({ provider, context, speakerName, message: text });
+      // Other members of THIS server the message talks about (@mentions or names).
+      const others = await getMentionedPeople(db, {
+        guildId: message.guildId,
+        askerId: userId,
+        askerScore: context.user.affection,
+        text,
+        mentionedIds: [...message.mentions.users.keys()].filter((id) => id !== client.user?.id && id !== userId),
+      });
+
+      const result = await generateReply({ provider, context, speakerName, message: text, others, inServer: !!message.guildId });
 
       // Preview the stage change (pure) so we can send first and only save what the user actually saw.
       const preview = applyDelta(context.user.affection, result.delta);
@@ -92,6 +108,7 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
         replyText: result.reply,
         rawDelta: result.delta,
         newFact: result.fact,
+        guildDisplayName: message.member?.displayName ?? message.author.globalName,
       });
     } catch (err) {
       console.error("[messageCreate]", err);

@@ -38,6 +38,7 @@ Invite the bot with the `bot` + `applications.commands` scopes and these permiss
 - She answers when @mentioned, when someone replies to her, or on every message in `BOT_CHANNEL_IDS`.
 - Each prompt contains: persona + rules + example dialogues, the member's relationship stage, remembered facts, the last 15 messages, and the new message.
 - The model returns `{reply, delta, fact}`. The `delta` is **clamped to ±5 in code**, so prompt tricks can't jump stages. Every change is logged in `relationship_events`.
+- **She remembers other members, per server only.** Mention someone (an @mention, or their name, with one typo allowed for names of 5+ letters) and she recalls them if they've talked to her **in the same server**. She shares her feelings about them to anyone, but their remembered facts only to askers she's at least **Friendly** with. In DMs and other servers she doesn't know them. `/forget` also removes a member from what others can learn.
 
 | Score | Stage |
 |---|---|

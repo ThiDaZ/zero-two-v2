@@ -21,4 +21,4 @@ export function getDb(): Db {
 }
 
 export * from "./schema";
-export { and, asc, count, desc, eq, ilike, inArray, notInArray, or, sql } from "drizzle-orm";
+export { and, asc, count, desc, eq, ilike, inArray, ne, notInArray, or, sql } from "drizzle-orm";

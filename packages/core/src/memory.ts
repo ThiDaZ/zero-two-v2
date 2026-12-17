@@ -3,6 +3,7 @@ import {
   asc,
   desc,
   eq,
+  guildMembers,
   inArray,
   memories,
   messages,
@@ -16,6 +17,7 @@ import {
   type User,
 } from "@zt/db";
 import { applyDelta, clampScore, type AffectionChange } from "./relationship";
+import { touchGuildMember } from "./people";
 
 export const HISTORY_LIMIT = 15;
 export const FACT_LIMIT = 30;
@@ -80,6 +82,8 @@ export interface RecordExchangeInput {
   /** Raw, untrusted delta from the model; clamped here. */
   rawDelta: unknown;
   newFact?: unknown;
+  /** Server nickname/display name, stored for recall by other members of the same server. */
+  guildDisplayName?: string | null;
 }
 
 /** Persist one user→bot exchange, apply the affection change and store any new fact. */
@@ -116,6 +120,10 @@ export async function recordExchange(db: Db, input: RecordExchangeInput): Promis
         scoreAfter: change.after,
         reason: "chat",
       });
+    }
+
+    if (input.guildId) {
+      await touchGuildMember(tx, { guildId: input.guildId, userId: input.userId, displayName: input.guildDisplayName });
     }
 
     const fact = cleanFact(input.newFact);
@@ -156,11 +164,15 @@ export async function setAffection(db: Db, userId: string, score: number, reason
   });
 }
 
-/** Wipe chat history + facts. Affection is kept unless resetAffection is true. */
+/**
+ * Wipe chat history + facts, and server membership so other members can no longer
+ * ask her about this person. Affection is kept unless resetAffection is true.
+ */
 export async function forgetUser(db: Db, userId: string, opts: { resetAffection?: boolean } = {}): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.delete(messages).where(eq(messages.userId, userId));
     await tx.delete(memories).where(eq(memories.userId, userId));
+    await tx.delete(guildMembers).where(eq(guildMembers.userId, userId));
   });
   if (opts.resetAffection) await setAffection(db, userId, 0, "reset");
 }
