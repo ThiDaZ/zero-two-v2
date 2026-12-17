@@ -27,24 +27,23 @@
 }
 
 /* ── Stats row ─────────────────────────────── */
+/* Dividers are the 1px grid gap showing the border colour through, so they
+   stay right however the cells wrap. Every layout below fills its grid exactly. */
 .stats {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, auto));
-  justify-content: start;
-  gap: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+  gap: 1px;
   margin: 0 0 24px;
-  background: var(--zt-surface);
+  background: var(--zt-border);
   border: 1px solid var(--zt-border);
   border-radius: 12px;
+  overflow: hidden;
 }
 
 .stats > div {
-  padding: 14px 24px;
-  border-left: 1px solid var(--zt-border);
-}
-
-.stats > div:first-child {
-  border-left: 0;
+  min-width: 0;
+  padding: 14px 20px;
+  background: var(--zt-surface);
 }
 
 .stats dt {
@@ -372,15 +371,19 @@
   .grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* Tablet: Stage | Affection (wide) / Messages | First seen | Last active */
+@media (max-width: 900px) {
   .stats {
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .stats > div {
-    border-left: 0;
-    border-top: 1px solid var(--zt-border);
+  .statAffection {
+    grid-column: span 2;
   }
 }
 
+/* Phone: Affection (full row) / Stage | Messages / First seen | Last active */
 @media (max-width: 520px) {
   .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -388,17 +391,8 @@
   .stats > div {
     padding: 12px 16px;
   }
-  .stats > div:first-child {
-    border-top: 0;
-  }
-  /* The affection meter needs the full row. */
-  .stats > div:nth-child(2) {
+  .statAffection {
     grid-column: 1 / -1;
-    grid-row: 1;
-    border-top: 0;
-  }
-  .stats > div:first-child {
-    grid-row: 2;
-    border-top: 1px solid var(--zt-border);
+    order: -1;
   }
 }
