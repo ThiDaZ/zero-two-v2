@@ -8,10 +8,14 @@ export interface GeminiOptions {
   apiKey: string;
   /** Tried first, e.g. gemma-4-26b-a4b-it. */
   model: string;
-  /** Used when the main model is overloaded or too slow, e.g. gemini-3.1-flash-lite. Undefined = no fallback. */
-  fallbackModel?: string;
+  /** Tried in order when the previous model is overloaded or too slow. Empty = no fallback. */
+  fallbackModels?: string[];
   /** Per-request timeout for the main model (ms). The free-tier Gemma queue can take 20s+. */
   timeoutMs?: number;
+  /** Pause before one last retry of the fallbacks when every model was busy (ms). */
+  retryDelayMs?: number;
+  /** How long to skip a model after it was busy (ms). */
+  cooldownMs?: number;
 }
 
 /** Join only the answer parts; Gemma 4 / Gemini 3 can also return "thought" parts. */
@@ -47,15 +51,47 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
     return text;
   }
 
+  const fallbacks = (opts.fallbackModels ?? []).filter((m) => m && m !== opts.model);
+  const retryDelayMs = opts.retryDelayMs ?? 2000;
+  const cooldownMs = opts.cooldownMs ?? 60_000;
+  /** Models that were just busy are skipped for a while instead of costing a timeout on every message. */
+  const busyUntil = new Map<string, number>();
+  const available = (models: string[]) => {
+    const now = Date.now();
+    const free = models.filter((m) => (busyUntil.get(m) ?? 0) <= now);
+    return free.length ? free : models; // all cooling down → try them anyway
+  };
+
+  /** Try each model once; skip to the next only on busy/slow/empty errors. */
+  async function tryChain(models: string[], prompt: string, firstTimeout: number): Promise<string> {
+    let lastErr: unknown;
+    for (const [i, model] of models.entries()) {
+      try {
+        const text = await call(model, prompt, model === opts.model ? firstTimeout : 30_000);
+        busyUntil.delete(model);
+        return text;
+      } catch (err) {
+        if (!RETRYABLE.test(String(err))) throw err;
+        lastErr = err;
+        busyUntil.set(model, Date.now() + cooldownMs);
+        const next = models[i + 1];
+        console.warn(`[ai] ${model} busy (${String(err).match(/\b(429|500|503|504)\b|abort\w*|Empty response/i)?.[0] ?? "error"})${next ? `, trying ${next}` : ""}`);
+      }
+    }
+    throw lastErr;
+  }
+
   return {
-    name: opts.fallbackModel ? `gemini:${opts.model} → ${opts.fallbackModel}` : `gemini:${opts.model}`,
+    name: [opts.model, ...fallbacks].map((m, i) => (i ? m : `gemini:${m}`)).join(" → "),
     async generate(prompt) {
       try {
-        return await call(opts.model, prompt, timeoutMs);
+        return await tryChain(available([opts.model, ...fallbacks]), prompt, timeoutMs);
       } catch (err) {
-        if (!opts.fallbackModel || !RETRYABLE.test(String(err))) throw err;
-        console.warn(`[ai] ${opts.model} failed (${String(err).slice(0, 120)}), using ${opts.fallbackModel}`);
-        return call(opts.fallbackModel, prompt, 30_000);
+        // Everything was busy at once: wait a moment and give the fallbacks one more go.
+        if (!fallbacks.length || !RETRYABLE.test(String(err))) throw err;
+        await new Promise((r) => setTimeout(r, retryDelayMs));
+        console.warn("[ai] all models busy, retrying fallbacks once");
+        return tryChain(fallbacks, prompt, 30_000);
       }
     },
   };

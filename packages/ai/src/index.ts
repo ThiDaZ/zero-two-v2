@@ -1,4 +1,4 @@
-import { optionalEnv, requireEnv } from "@zt/config";
+import { listEnv, optionalEnv, requireEnv } from "@zt/config";
 import { stageFor, type ChatContext, type PeopleContext } from "@zt/core";
 import { buildPrompt } from "./prompt";
 import { parseModelOutput, type ParsedReply } from "./parse";
@@ -10,13 +10,18 @@ export { parseModelOutput, DISCORD_REPLY_MAX, type ParsedReply } from "./parse";
 export { CHARACTER_NAME } from "./persona/zero-two";
 export type { TextProvider } from "./providers/types";
 
+/** Free-tier models that were up when Gemma was overloaded (checked Dec 2026). */
+const DEFAULT_FALLBACKS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemma-4-31b-it"];
+
 /** Provider from env. Today only Gemini; add `AI_PROVIDER=ollama|hf` branches later. */
 export function createProviderFromEnv(): TextProvider {
   return createGeminiProvider({
     apiKey: requireEnv("GEMINI_API_KEY"),
     model: optionalEnv("AI_MODEL", "gemma-4-26b-a4b-it"),
-    // Set AI_FALLBACK_MODEL=none to disable.
-    fallbackModel: ((m) => (m === "none" ? undefined : m))(optionalEnv("AI_FALLBACK_MODEL", "gemini-3.1-flash-lite")),
+    // Comma-separated, tried in order. Set AI_FALLBACK_MODEL=none to disable.
+    fallbackModels: listEnv("AI_FALLBACK_MODEL").length
+      ? listEnv("AI_FALLBACK_MODEL").filter((m) => m.toLowerCase() !== "none")
+      : DEFAULT_FALLBACKS,
     timeoutMs: Number(optionalEnv("AI_TIMEOUT_MS", "20000")) || 20_000,
   });
 }
