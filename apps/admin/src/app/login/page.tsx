@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { readAdminConfig, safeNextPath } from "@/server/session";
 import { LoginView } from "./LoginView";
 
-export const metadata: Metadata = { title: "Log in · Zero Two Admin" };
+export const metadata: Metadata = { title: "Sign in" };
 export const dynamic = "force-dynamic";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
