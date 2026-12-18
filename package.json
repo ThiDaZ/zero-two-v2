@@ -17,7 +17,8 @@
     "db:migrate": "pnpm --filter @zt/db db:migrate",
     "db:studio": "pnpm --filter @zt/db db:studio",
     "commands:deploy": "pnpm --filter @zt/bot commands:deploy",
-    "lore:seed": "pnpm --filter @zt/bot lore:seed"
+    "lore:seed": "pnpm --filter @zt/bot lore:seed",
+    "redteam": "pnpm --filter @zt/bot redteam --"
   },
   "devDependencies": {
     "turbo": "^2.11.14",

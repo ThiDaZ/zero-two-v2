@@ -8,7 +8,8 @@
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
     "commands:deploy": "tsx src/deploy-commands.ts",
-    "lore:seed": "tsx src/seed-lore.ts"
+    "lore:seed": "tsx src/seed-lore.ts",
+    "redteam": "tsx src/redteam/run.ts"
   },
   "dependencies": {
     "@zt/ai": "workspace:*",
