@@ -166,6 +166,9 @@ export function summarize(rows: Row[], errors: { code: string; count: number }[]
   };
 }
 
+/** postgres-js only binds strings in raw sql`` (PGlite also takes Dates, so tests wouldn't catch it). */
+const iso = (d: Date) => d.toISOString();
+
 /** Usage for the last `days` days (incl. today), grouped by day in `timeZone`. */
 export async function getUsageSummary(db: Db, opts: { days?: number; timeZone?: string; now?: Date } = {}): Promise<UsageSummary> {
   const days = Math.min(Math.max(opts.days ?? 30, 1), 90);
@@ -188,12 +191,12 @@ export async function getUsageSummary(db: Db, opts: { days?: number; timeZone?: 
         latency: sql<number>`coalesce(sum(${aiCalls.latencyMs}) filter (where ${aiCalls.ok}), 0)::bigint`,
       })
       .from(aiCalls)
-      .where(sql`${aiCalls.createdAt} >= ${since} and ${aiCalls.createdAt} <= ${now}`)
+      .where(sql`${aiCalls.createdAt} >= ${iso(since)}::timestamptz and ${aiCalls.createdAt} <= ${iso(now)}::timestamptz`)
       .groupBy(sql`1, 2, 3`), // by position: the time-zone parameter makes the day expression unequal to itself
     db
       .select({ code: sql<string>`coalesce(${aiCalls.error}, 'error')`, count: sql<number>`count(*)::int` })
       .from(aiCalls)
-      .where(sql`not ${aiCalls.ok} and ${aiCalls.createdAt} >= ${new Date(now.getTime() - days * 86_400_000)} and ${aiCalls.createdAt} <= ${now}`)
+      .where(sql`not ${aiCalls.ok} and ${aiCalls.createdAt} >= ${iso(new Date(now.getTime() - days * 86_400_000))}::timestamptz and ${aiCalls.createdAt} <= ${iso(now)}::timestamptz`)
       .groupBy(sql`1`),
   ]);
 
