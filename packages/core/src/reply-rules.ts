@@ -6,21 +6,29 @@
 export const REPLY_MODES = ["off", "mentions", "mentions_and_channels", "channels_only"] as const;
 export type ReplyMode = (typeof REPLY_MODES)[number];
 
-export const REPLY_MODE_INFO: Record<ReplyMode, { label: string; description: string; needsChannels: boolean }> = {
-  off: { label: "Off", description: "She never replies in this server. Slash commands still work.", needsChannels: false },
+export const REPLY_MODE_INFO: Record<ReplyMode, { label: string; description: string; example: string; needsChannels: boolean }> = {
+  off: {
+    label: "Off",
+    description: "She never replies in this server. Slash commands still work.",
+    example: "Use it to pause her in a server without kicking her. Settings and memories are kept.",
+    needsChannels: false,
+  },
   mentions: {
     label: "Mentions only",
     description: "Replies when someone @mentions her or replies to one of her messages, in any channel she can see.",
+    example: "“@Zero Two hi” in #general → she replies. “hi everyone” → she stays quiet. Cheapest and the safest default.",
     needsChannels: false,
   },
   mentions_and_channels: {
     label: "Mentions + chat channels",
     description: "Replies to every message in the chat channels, and to mentions anywhere else.",
+    example: "Every message in #zero-two gets a reply; in #general only “@Zero Two …” does. Best when she has her own channel.",
     needsChannels: true,
   },
   channels_only: {
     label: "Chat channels only",
     description: "Replies only inside the chat channels (to every message there). Mentions elsewhere are ignored.",
+    example: "She talks in #zero-two and nowhere else, even if someone @mentions her in #general. Keeps her contained.",
     needsChannels: true,
   },
 };
