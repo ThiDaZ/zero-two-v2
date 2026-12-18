@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { aiCalls, type Db } from "@zt/db";
 import { createTestDb } from "./test-db";
-import { estimateCost, getUsageSummary, localDate, pruneAiCalls, recordAiCall, summarize } from "./usage";
+import { estimateCost, getRecentAiCalls, getUsageCursor, getUsageSummary, localDate, pruneAiCalls, recordAiCall, summarize } from "./usage";
 
 describe("estimateCost", () => {
   it("uses paid rates per 1M tokens; Gemma is free; unknown is null", () => {
@@ -77,8 +77,22 @@ describe("usage DB", () => {
     expect((await getUsageSummary(db, { timeZone: "Not/AZone", now })).timeZone).toBe("UTC");
   });
 
+  it("cursor changes on new rows and on prune; recent is newest-first with ISO dates", async () => {
+    const before = await getUsageCursor(db);
+    await recordAiCall(db, { model: "gemma-4-26b-a4b-it", ok: true, inputTokens: 5, outputTokens: 1 });
+    const after = await getUsageCursor(db);
+    expect(after).not.toBe(before);
+    expect(await getUsageCursor(db)).toBe(after); // stable when nothing changed
+    const recent = await getRecentAiCalls(db, 2);
+    expect(recent).toHaveLength(2);
+    expect(recent[0]!.id).toBeGreaterThan(recent[1]!.id);
+    expect(recent[0]!.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T.*Z$/);
+  });
+
   it("prunes old rows only", async () => {
     await db.insert(aiCalls).values({ model: "old", ok: true, createdAt: new Date(Date.now() - 400 * 86_400_000) });
+    const c = await getUsageCursor(db);
     expect(await pruneAiCalls(db, 180)).toBe(1);
+    expect(await getUsageCursor(db)).not.toBe(c);
   });
 });
