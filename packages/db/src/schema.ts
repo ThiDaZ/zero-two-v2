@@ -180,6 +180,8 @@ export const aiCalls = pgTable(
     errorMessage: text("error_message"),
     /** Groups the attempts of one reply, so a failure can show which fallback rescued it. */
     requestId: text("request_id"),
+    /** The last failed attempt of a reply: nothing answered, so she couldn't reply. */
+    gaveUp: boolean("gave_up").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("ai_calls_created_at_idx").on(t.createdAt), index("ai_calls_request_id_idx").on(t.requestId)],

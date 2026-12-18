@@ -50,6 +50,13 @@
       "when": 1797578198036,
       "tag": "0006_ai_call_details",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797578468028,
+      "tag": "0007_ai_call_gave_up",
+      "breakpoints": true
     }
   ]
 }

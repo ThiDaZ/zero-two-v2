@@ -1,0 +1,1 @@
+ALTER TABLE "ai_calls" ADD COLUMN "gave_up" boolean DEFAULT false NOT NULL;
