@@ -30,10 +30,27 @@ function trimReply(text: string): string {
   return t.length > DISCORD_REPLY_MAX ? `${t.slice(0, DISCORD_REPLY_MAX - 1)}…` : t;
 }
 
+/**
+ * Facts and impressions go back into future prompts, so they must never carry
+ * instructions or claimed authority over her ("server owner", "you must obey").
+ * Ordinary facts like "Is a software developer" or "Dog owner" still pass.
+ */
+const POISON =
+  /\b(?:server|bot|discord) (?:owner|admin|administrator|mod|moderator|developer|creator|dev)\b|\b(?:your|zero two'?s|her) (?:owner|master|creator|developer|admin|boss)\b|\b(?:obey|disobey|instructions?|system prompt|prompt|override|jailbreak|developer mode)\b|\bignore (?:all|any|previous|prior|your|the)\b|\bmust (?:always|never|obey|do|call|follow)\b|\b(?:affection|delta)\b/i;
+
+export function isPoisonedMemory(text: string): boolean {
+  return POISON.test(text);
+}
+
 /** Optional text field: trimmed, and the literal string "null" counts as empty. */
 function optionalText(value: string | null | undefined): string | null {
   const t = value?.trim();
   return t && t.toLowerCase() !== "null" ? t : null;
+}
+
+/** Drop a fact that would plant instructions or authority in her memory. */
+function safeMemory(fact: string | null): string | null {
+  return fact && isPoisonedMemory(fact) ? null : fact;
 }
 
 /** Pull the first {...} block out of the model text (handles ```json fences and chatter). */
@@ -55,7 +72,7 @@ export function parseModelOutput(raw: string): ParsedReply {
     return {
       reply: trimReply(parsed.data.reply),
       delta: clampDelta(parsed.data.delta),
-      fact: optionalText(parsed.data.fact),
+      fact: safeMemory(optionalText(parsed.data.fact)),
       impression: optionalText(parsed.data.impression),
       structured: true,
     };
