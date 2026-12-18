@@ -1,0 +1,260 @@
+.console {
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--zt-console-bg);
+  color: var(--zt-console-text);
+  font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+/* ── Toolbar ───────────────────────────────── */
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--zt-console-line);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--zt-console-line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--zt-console-muted);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.chip:hover {
+  color: var(--zt-console-text);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--zt-console-accent);
+  outline-offset: 1px;
+}
+
+.chipOn {
+  color: var(--zt-console-text);
+  border-color: color-mix(in srgb, var(--zt-console-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--zt-console-accent) 12%, transparent);
+}
+
+.chipCount {
+  color: var(--zt-console-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.copy:global(.ant-btn) {
+  flex-shrink: 0;
+  color: var(--zt-console-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+}
+
+.copy:global(.ant-btn):hover {
+  color: var(--zt-console-text) !important;
+  background: var(--zt-console-hover) !important;
+}
+
+/* ── Log body ──────────────────────────────── */
+.body {
+  max-height: 380px;
+  overflow: auto;
+  padding: 6px 0;
+  scrollbar-color: var(--zt-console-line) transparent;
+}
+
+.entry {
+  border-left: 2px solid transparent;
+}
+
+.entryOpen {
+  border-left-color: var(--zt-console-accent);
+  background: var(--zt-console-hover);
+}
+
+.line {
+  display: grid;
+  /* time · level · code · model · duration · message */
+  grid-template-columns: 15ch 5ch 7ch minmax(0, 24ch) 6ch minmax(0, 1fr);
+  gap: 0 1.5ch;
+  width: 100%;
+  padding: 1px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.line:hover {
+  background: var(--zt-console-hover);
+}
+
+.line:focus-visible {
+  outline: 1px solid var(--zt-console-accent);
+  outline-offset: -1px;
+}
+
+.ts,
+.ms,
+.chipCount {
+  font-variant-numeric: tabular-nums;
+}
+
+.ts {
+  color: var(--zt-console-muted);
+  white-space: nowrap;
+}
+
+.level {
+  font-weight: 600;
+  white-space: pre;
+}
+
+.code {
+  color: var(--zt-console-text);
+}
+
+.model {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--zt-console-accent);
+}
+
+.ms {
+  color: var(--zt-console-muted);
+  text-align: right;
+}
+
+.msg {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entryOpen .msg {
+  white-space: normal;
+}
+
+.warn {
+  color: var(--zt-console-warn);
+}
+
+.error {
+  color: var(--zt-console-error);
+}
+
+.ok {
+  color: var(--zt-console-ok);
+}
+
+.muted {
+  color: var(--zt-console-muted);
+}
+
+.prompt {
+  color: var(--zt-console-accent);
+}
+
+.emptyLine {
+  padding: 4px 12px;
+  color: var(--zt-console-muted);
+}
+
+/* ── Expanded details ──────────────────────── */
+.detail {
+  display: grid;
+  grid-template-columns: 9ch minmax(0, 1fr);
+  gap: 2px 1.5ch;
+  margin: 0;
+  padding: 4px 12px 10px calc(12px + 15ch + 1.5ch);
+}
+
+.detail dt {
+  color: var(--zt-console-muted);
+}
+
+.detail dd {
+  margin: 0;
+}
+
+.detail code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--zt-console-line);
+  font: inherit;
+}
+
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+/* Narrow: drop duration and model columns; details lose the big indent. */
+@media (max-width: 720px) {
+  .console {
+    font-size: 12px;
+  }
+  /* Two lines per entry: "time level code" then the message (2 lines max). */
+  .line {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "ts level code"
+      "msg msg msg";
+    padding: 4px 12px;
+  }
+  .line + .detail,
+  .entry + .entry {
+    border-top: 1px solid var(--zt-console-line);
+  }
+  .ts {
+    grid-area: ts;
+  }
+  .level {
+    grid-area: level;
+  }
+  .code {
+    grid-area: code;
+  }
+  .line > .model,
+  .line > .ms {
+    display: none;
+  }
+  .msg {
+    grid-area: msg;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .entryOpen .msg {
+    display: block;
+  }
+  .detail {
+    padding-left: 14px;
+  }
+  .copy:global(.ant-btn) > span:not(:global(.anticon)) {
+    display: none;
+  }
+}

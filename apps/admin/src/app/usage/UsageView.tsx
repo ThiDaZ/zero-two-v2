@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { RecentAiCall, UsageModel, UsageSnapshot, UsageSummary } from "@zt/core";
 import { PageHeader, Section } from "@/components/Page";
 import { timeAgo } from "@/lib/format";
+import { ErrorConsole } from "./ErrorConsole";
 import { useLiveUsage, type LiveStatus } from "./useLiveUsage";
 import styles from "./UsageView.module.css";
 
@@ -131,23 +132,18 @@ export function UsageView({ initial, error, pricesChecked }: { initial: UsageSna
         )}
       </Section>
 
-      <div className={styles.grid}>
+      <div className={styles.spaced}>
+        <Section
+          title="Error log"
+          extra={<span className={styles.liveHint}>Failed attempts and what happened to the reply · click a line for details</span>}
+        >
+          <ErrorConsole entries={snapshot.errorLog} timeZone={summary.timeZone} counts={errors} />
+        </Section>
+      </div>
+
+      <div className={styles.spaced}>
         <Section title="By model" flush>
           <ModelTable models={models} />
-        </Section>
-        <Section title="Errors">
-          {errors.length ? (
-            <ul className={styles.errors}>
-              {errors.map((e) => (
-                <li key={e.code}>
-                  <span>{ERROR_LABEL[e.code] ?? e.code}</span>
-                  <span className={styles.num}>{int.format(e.count)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className={styles.empty}>None in the last 30 days.</p>
-          )}
         </Section>
       </div>
 

@@ -1,4 +1,4 @@
-import { aiCalls, desc, sql, type Db, type NewAiCall } from "@zt/db";
+import { aiCalls, and, asc, desc, eq, inArray, sql, type Db, type NewAiCall } from "@zt/db";
 
 /**
  * Paid-tier prices in USD per 1M tokens, from https://ai.google.dev/gemini-api/docs/pricing
@@ -249,15 +249,111 @@ export async function getRecentAiCalls(db: Db, limit = 8): Promise<RecentAiCall[
   return rows.map((r) => ({ ...r, createdAt: new Date(r.createdAt).toISOString() }));
 }
 
+export type ErrorOutcome = "recovered" | "failed" | "pending" | "unknown";
+
+/** One failed attempt, with what happened to the reply it belonged to. */
+export interface ErrorLogEntry {
+  id: number;
+  /** ISO time. */
+  at: string;
+  model: string;
+  code: string;
+  message: string | null;
+  latencyMs: number;
+  requestId: string | null;
+  /** 1-based position among this reply's attempts, and how many there were (0 = unknown). */
+  attempt: number;
+  attempts: number;
+  /**
+   * recovered: a later model in the same request answered.
+   * failed: every attempt failed, so she couldn't reply.
+   * pending: no answer yet but the request may still be running.
+   * unknown: logged before request ids existed.
+   */
+  outcome: ErrorOutcome;
+  recoveredBy: { model: string; latencyMs: number } | null;
+}
+
+/** Without a gaveUp flag, treat a request as still running for this long (worst-case chain). */
+const PENDING_MS = 150_000;
+
+/** Pure: attach outcomes to failed rows using all attempts of their requests. */
+export function buildErrorLog(
+  failed: { id: number; model: string; error: string | null; errorMessage: string | null; latencyMs: number; requestId: string | null; createdAt: Date | string }[],
+  attempts: { id: number; model: string; ok: boolean; latencyMs: number; requestId: string | null; gaveUp?: boolean }[],
+  now = Date.now(),
+): ErrorLogEntry[] {
+  const byRequest = new Map<string, typeof attempts>();
+  for (const a of [...attempts].sort((x, y) => x.id - y.id)) {
+    if (!a.requestId) continue;
+    const list = byRequest.get(a.requestId) ?? [];
+    list.push(a);
+    byRequest.set(a.requestId, list);
+  }
+  return failed.map((f) => {
+    const at = new Date(f.createdAt);
+    const base = { id: f.id, at: at.toISOString(), model: f.model, code: f.error ?? "error", message: f.errorMessage, latencyMs: f.latencyMs, requestId: f.requestId };
+    const group = f.requestId ? byRequest.get(f.requestId) : undefined;
+    if (!group?.length) return { ...base, attempt: 0, attempts: 0, outcome: "unknown" as const, recoveredBy: null };
+    const rescue = group.find((a) => a.ok);
+    // The provider marks the attempt it gave up on; timing is only a fallback for rows
+    // logged before that flag existed.
+    const outcome: ErrorOutcome = rescue
+      ? "recovered"
+      : group.some((a) => a.gaveUp) || now - at.getTime() >= PENDING_MS
+        ? "failed"
+        : "pending";
+    return {
+      ...base,
+      attempt: group.findIndex((a) => a.id === f.id) + 1,
+      attempts: group.length,
+      outcome,
+      recoveredBy: rescue ? { model: rescue.model, latencyMs: rescue.latencyMs } : null,
+    };
+  });
+}
+
+/** Newest failed attempts (last `days` days), with their outcome. */
+export async function getErrorLog(db: Db, opts: { limit?: number; days?: number; now?: Date } = {}): Promise<ErrorLogEntry[]> {
+  const limit = Math.min(Math.max(opts.limit ?? 100, 1), 500);
+  const now = opts.now ?? new Date();
+  const since = new Date(now.getTime() - (opts.days ?? 30) * 86_400_000);
+  const failed = await db
+    .select({
+      id: aiCalls.id,
+      model: aiCalls.model,
+      error: aiCalls.error,
+      errorMessage: aiCalls.errorMessage,
+      latencyMs: aiCalls.latencyMs,
+      requestId: aiCalls.requestId,
+      createdAt: aiCalls.createdAt,
+    })
+    .from(aiCalls)
+    .where(and(eq(aiCalls.ok, false), sql`${aiCalls.createdAt} >= ${iso(since)}::timestamptz`))
+    .orderBy(desc(aiCalls.id))
+    .limit(limit);
+  const ids = [...new Set(failed.map((f) => f.requestId).filter((r): r is string => !!r))];
+  const attempts = ids.length
+    ? await db
+        .select({ id: aiCalls.id, model: aiCalls.model, ok: aiCalls.ok, latencyMs: aiCalls.latencyMs, requestId: aiCalls.requestId, gaveUp: aiCalls.gaveUp })
+        .from(aiCalls)
+        .where(inArray(aiCalls.requestId, ids))
+        .orderBy(asc(aiCalls.id))
+    : [];
+  return buildErrorLog(failed, attempts, now.getTime());
+}
+
 /** Everything the Usage page shows, in one serialisable object (page render + SSE). */
 export interface UsageSnapshot {
   summary: UsageSummary;
   recent: RecentAiCall[];
+  /** Newest first. */
+  errorLog: ErrorLogEntry[];
   /** ISO time the snapshot was built. */
   at: string;
 }
 
 export async function getUsageSnapshot(db: Db, opts: { timeZone?: string; days?: number } = {}): Promise<UsageSnapshot> {
-  const [summary, recent] = await Promise.all([getUsageSummary(db, opts), getRecentAiCalls(db)]);
-  return { summary, recent, at: new Date().toISOString() };
+  const [summary, recent, errorLog] = await Promise.all([getUsageSummary(db, opts), getRecentAiCalls(db), getErrorLog(db, { days: opts.days })]);
+  return { summary, recent, errorLog, at: new Date().toISOString() };
 }
