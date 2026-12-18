@@ -2,11 +2,8 @@
  * Impressions + "while you were away" (member_mentions), against an in-memory
  * Postgres (PGlite) with the real migrations.
  */
-import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it } from "vitest";
+import { createTestDb } from "./test-db";
 import * as schema from "@zt/db/schema";
 import { eq, type Db } from "@zt/db";
 import { IMPRESSION_LIMIT, IMPRESSIONS_IN_PROMPT, forgetUser, getChatContext, recordExchange, setAffection } from "./memory";
@@ -31,9 +28,7 @@ const say = (who: { id: string; displayName: string }, text: string, extra: Part
   });
 
 beforeAll(async () => {
-  const pg = drizzle(new PGlite(), { schema });
-  await migrate(pg, { migrationsFolder: fileURLToPath(new URL("../../db/drizzle", import.meta.url)) });
-  db = pg as unknown as Db;
+  db = await createTestDb();
   await getChatContext(db, thidaz);
   await getChatContext(db, chop);
   await say(thidaz, "hi", { rawDelta: 5 });

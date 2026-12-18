@@ -1,9 +1,5 @@
-import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it } from "vitest";
-import * as schema from "@zt/db/schema";
+import { createTestDb } from "./test-db";
 import { type Db } from "@zt/db";
 import { forgetUser, getChatContext, recordExchange, setAffection } from "./memory";
 import { getMentionedPeople, matchMentionedMembers, withinOneEdit } from "./people";
@@ -63,9 +59,7 @@ describe("getMentionedPeople (DB, server-scoped)", () => {
   const OTHER_GUILD = "900000000000000002";
 
   beforeAll(async () => {
-    const pg = drizzle(new PGlite(), { schema });
-    await migrate(pg, { migrationsFolder: fileURLToPath(new URL("../../db/drizzle", import.meta.url)) });
-    db = pg as unknown as Db;
+    db = await createTestDb();
 
     await getChatContext(db, thidas);
     await recordExchange(db, {
