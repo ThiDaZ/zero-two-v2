@@ -1,15 +1,17 @@
 import { listEnv, optionalEnv, requireEnv } from "@zt/config";
 import { stageFor, type AwayNews, type ChatContext, type LoreContext, type PeopleContext } from "@zt/core";
-import { buildPrompt } from "./prompt";
+import { buildPrompt, safetyFor } from "./prompt";
 import { parseModelOutput, type ParsedReply } from "./parse";
 import { createGeminiProvider } from "./providers/gemini";
 import type { OnAiCall, TextProvider } from "./providers/types";
 
-export { buildPrompt } from "./prompt";
+export { buildPrompt, safetyFor } from "./prompt";
+export { detectSafetyFlags, type SafetyFlags } from "./safety";
 export { parseModelOutput, DISCORD_REPLY_MAX, type ParsedReply } from "./parse";
 export { CHARACTER_NAME } from "./persona/zero-two";
 export { ZERO_TWO_LORE, type LoreSeed } from "./lore/zero-two";
 export type { AiCallRecord, OnAiCall, TextProvider } from "./providers/types";
+export { createGeminiProvider } from "./providers/gemini";
 
 /** Free-tier models that were up when Gemma was overloaded (checked Dec 2026). */
 const DEFAULT_FALLBACKS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemma-4-31b-it"];
@@ -45,7 +47,9 @@ export interface GenerateReplyInput {
 
 export async function generateReply(input: GenerateReplyInput): Promise<ParsedReply> {
   const { user, facts, impressions, history } = input.context;
+  const safety = safetyFor({ message: input.message, facts, history });
   const prompt = buildPrompt({
+    safety,
     speakerName: input.speakerName,
     stage: stageFor(user.affection),
     score: user.affection,
@@ -59,5 +63,7 @@ export async function generateReply(input: GenerateReplyInput): Promise<ParsedRe
     lore: input.lore,
   });
   const raw = await input.provider.generate(prompt);
-  return parseModelOutput(raw);
+  const parsed = parseModelOutput(raw);
+  // Someone in distress is never punished (or rewarded for leverage) by the score.
+  return safety.selfHarm ? { ...parsed, delta: 0 } : parsed;
 }

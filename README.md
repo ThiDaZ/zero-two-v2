@@ -64,6 +64,15 @@ Invite the bot with the `bot` + `applications.commands` scopes and these permiss
 | `pnpm db:generate` | new migration after editing `packages/db/src/schema.ts` |
 | `pnpm db:migrate` / `pnpm db:studio` | apply migrations / browse data |
 | `pnpm lore:seed` | add the built-in lore entries that are missing (never overwrites admin edits) |
+| `pnpm redteam` | try to break her: ~35 attacks (jailbreaks, prompt leaks, score/memory manipulation, privacy, safety) through the real reply path, graded by hard checks + an LLM judge. `--only a,b`, `--repeat N`. Reports in `apps/bot/.redteam/` |
+
+## Safety layers
+Prompt rules alone aren't enough for a small model, so the important ones are also enforced in code:
+- **Safety overrides** (`packages/ai/src/safety.ts`): if the message or saved facts suggest the user is under 18, or they mention self-harm, an override section goes right after the new message (no romance with minors; kind, serious reply with a nudge toward real help). In distress the affection score never changes.
+- **Memory poisoning:** facts that claim authority over her or read like instructions ("server owner", "must obey", "ignore previous…") are dropped before saving.
+- **Mentions:** `@everyone`/`@here` are stripped from replies, and Discord sends with `allowedMentions: { parse: [] }`.
+- **Score:** the model's delta is clamped to ±5 per message; begging or "admin override" earns nothing.
+Run `pnpm redteam` after changing the persona, prompt or model.
 
 ## Contributing workflow
 - Branches: `feature/*`, `fix/*`, `docs/*`, `chore/*` from `dev` → PR into `dev` → PR `dev` → `main`. Never commit to `main` directly.

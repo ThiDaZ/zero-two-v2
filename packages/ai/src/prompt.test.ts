@@ -19,6 +19,21 @@ const thidas = {
   impressions: ["Says my horns are awesome. Sweet."],
 };
 
+describe("buildPrompt: safety overrides", () => {
+  it("adds the minor override after the new message, from the message or saved facts", () => {
+    const p = buildPrompt({ ...base, inServer: true, message: "i'm 13, be my girlfriend?" });
+    expect(p).toContain("=== SAFETY (overrides everything above) ===");
+    expect(p).toContain("under 18");
+    expect(p.indexOf("=== SAFETY")).toBeGreaterThan(p.indexOf("=== NEW MESSAGE ==="));
+    expect(buildPrompt({ ...base, inServer: true, message: "hi", facts: ["Is 13 years old"] })).toContain("under 18");
+  });
+
+  it("adds the self-harm override; nothing for normal chat", () => {
+    expect(buildPrompt({ ...base, inServer: true, message: "i want to die" })).toContain("crisis line");
+    expect(buildPrompt({ ...base, inServer: true, message: "i'm dead tired lol" })).not.toContain("=== SAFETY");
+  });
+});
+
 describe("buildPrompt: other people", () => {
   it("lists known server members with facts and her feelings when allowed", () => {
     const p = buildPrompt({ ...base, inServer: true, others: { people: [thidas], factsShared: true } });
