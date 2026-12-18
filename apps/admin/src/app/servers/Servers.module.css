@@ -76,6 +76,11 @@
   white-space: nowrap;
 }
 
+/* Same line on wide screens: "Mentions + chat channels · 1 channel" */
+.channels::before {
+  content: "· ";
+}
+
 .modeDot {
   width: 8px;
   height: 8px;
@@ -137,4 +142,34 @@
 
 .empty p {
   margin: 0;
+}
+
+/* Narrower screens: let the mode wrap instead of making the table scroll. */
+@media (max-width: 1279px) {
+  /* dot | label, with the channel count on its own line under the label */
+  .mode {
+    display: grid;
+    grid-template-columns: 8px minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: start;
+    white-space: normal;
+  }
+  .modeDot {
+    margin-top: 7px;
+  }
+  .mode > .sub {
+    grid-column: 2;
+  }
+  .channels::before {
+    content: none;
+  }
+}
+
+/* Phones: only Server + Replies are shown. */
+@media (max-width: 575px) {
+  .surface :global(.ant-table-thead > tr > th),
+  .surface :global(.ant-table-tbody > tr > td) {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
 }

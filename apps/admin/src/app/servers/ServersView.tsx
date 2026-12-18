@@ -59,15 +59,13 @@ export function ServersView({
         </span>
       ),
       key: "mode",
-      width: 260,
       render: (_, r) => (
         <span className={styles.mode} data-mode={r.replyMode}>
           <i className={styles.modeDot} aria-hidden />
           {REPLY_MODE_INFO[r.replyMode].label}
           {REPLY_MODE_INFO[r.replyMode].needsChannels && (
-            <span className={styles.sub}>
-              {" "}
-              · {r.chatChannelCount} channel{r.chatChannelCount === 1 ? "" : "s"}
+            <span className={`${styles.sub} ${styles.channels}`}>
+              {r.chatChannelCount} channel{r.chatChannelCount === 1 ? "" : "s"}
             </span>
           )}
         </span>
@@ -82,6 +80,7 @@ export function ServersView({
       ),
       dataIndex: "knownMembers",
       width: 140,
+      responsive: ["md"],
       align: "right",
       sorter: (a, b) => a.knownMembers - b.knownMembers,
       render: (n: number) => <span className={styles.num}>{int.format(n)}</span>,
@@ -95,6 +94,7 @@ export function ServersView({
       ),
       dataIndex: "messages7d",
       width: 160,
+      responsive: ["sm"],
       align: "right",
       sorter: (a, b) => a.messages7d - b.messages7d,
       render: (n: number) => <span className={n ? styles.num : `${styles.num} ${styles.muted}`}>{int.format(n)}</span>,
@@ -103,6 +103,7 @@ export function ServersView({
       title: "Last message",
       dataIndex: "lastMessageAt",
       width: 140,
+      responsive: ["xl"],
       render: (d: Date | null) => <Time value={d} />,
     },
   ];
@@ -124,7 +125,6 @@ export function ServersView({
           columns={columns}
           dataSource={rows}
           pagination={false}
-          scroll={{ x: 760 }}
           rowClassName={(r) => `${styles.row} ${r.leftAt ? (styles.removed ?? "") : ""}`}
           onRow={(r) => ({
             onClick: () => router.push(`/servers/${r.id}`),

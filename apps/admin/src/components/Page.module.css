@@ -39,8 +39,29 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   flex: none;
+}
+
+/* Phones: title on top, actions below it. */
+@media (max-width: 640px) {
+  .header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  .title {
+    font-size: 22px;
+  }
+  .description {
+    font-size: 14.5px;
+  }
+  .actions {
+    flex: initial;
+  }
 }
 
 .section {
