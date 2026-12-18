@@ -23,7 +23,14 @@ function channelsOf(guild: Guild): GuildChannel[] {
 }
 
 export function guildInfo(guild: Guild): GuildInfo {
-  return { id: guild.id, name: guild.name, icon: guild.icon, memberCount: guild.memberCount ?? null, channels: channelsOf(guild) };
+  return {
+    id: guild.id,
+    name: guild.name,
+    icon: guild.icon,
+    memberCount: guild.memberCount ?? null,
+    channels: channelsOf(guild),
+    joinedAt: guild.joinedAt ?? null,
+  };
 }
 
 const log = (what: string) => (err: unknown) => console.warn(`[guilds] ${what} failed:`, err instanceof Error ? err.message : err);

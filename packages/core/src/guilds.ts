@@ -9,6 +9,8 @@ export interface GuildInfo {
   icon: string | null;
   memberCount: number | null;
   channels: GuildChannel[];
+  /** When the bot joined (from Discord). */
+  joinedAt?: Date | null;
 }
 
 /**
@@ -29,11 +31,20 @@ export async function syncGuild(db: Db, info: GuildInfo, opts: { legacyChatChann
       memberCount: info.memberCount,
       channels: info.channels,
       syncedAt: now,
+      ...(info.joinedAt ? { joinedAt: info.joinedAt } : {}),
       ...(legacy.length ? { replyMode: "mentions_and_channels" as const, chatChannelIds: legacy } : {}),
     })
     .onConflictDoUpdate({
       target: guilds.id,
-      set: { name: info.name, icon: info.icon, memberCount: info.memberCount, channels: info.channels, syncedAt: now, leftAt: null },
+      set: {
+        name: info.name,
+        icon: info.icon,
+        memberCount: info.memberCount,
+        channels: info.channels,
+        syncedAt: now,
+        leftAt: null,
+        ...(info.joinedAt ? { joinedAt: info.joinedAt } : {}), // a rejoin gets the new date
+      },
     });
   clearGuildCache(info.id);
 }

@@ -49,6 +49,13 @@ describe("guilds DB", () => {
     expect(d?.guild).toMatchObject({ name: "Renamed", replyMode: "channels_only", chatChannelIds: ["111112"] });
   });
 
+  it("stores Discord's join date when given", async () => {
+    const joinedAt = new Date("2024-03-01T10:00:00Z");
+    await syncGuild(db, info("33333", { joinedAt }));
+    expect((await getGuildDetail(db, "33333"))?.guild.joinedAt.toISOString()).toBe(joinedAt.toISOString());
+    await markGuildLeft(db, "33333"); // keep the later assertions about active servers unchanged
+  });
+
   it("settings are validated against the server's channels", async () => {
     expect(await updateGuildSettings(db, "11111", { ...DEFAULT_REPLY_SETTINGS, chatChannelIds: ["222221"] })).toMatchObject({ ok: false });
     expect(await updateGuildSettings(db, "nope", DEFAULT_REPLY_SETTINGS)).toEqual({ ok: false, error: "That server isn't known yet." });
@@ -74,6 +81,7 @@ describe("guilds DB", () => {
     expect(list.map((g) => [g.id, !!g.leftAt])).toEqual([
       ["11111", false],
       ["22222", true],
+      ["33333", true], // removed servers sort last
     ]);
   });
 
