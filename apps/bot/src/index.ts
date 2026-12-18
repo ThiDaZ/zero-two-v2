@@ -3,6 +3,7 @@ import { createProviderFromEnv } from "@zt/ai";
 import { pruneAiCalls, recordAiCall } from "@zt/core";
 import { getDb } from "@zt/db";
 import { commandMap } from "./commands/index";
+import { syncCommands } from "./commands/register";
 import { env } from "./env";
 import { registerGuildSync } from "./events/guilds";
 import { createMessageHandler } from "./events/messageCreate";
@@ -34,6 +35,7 @@ const prune = () =>
 
 client.once(Events.ClientReady, (c) => {
   console.log(`[bot] logged in as ${c.user.tag} using ${provider.name}`);
+  void syncCommands(c);
   void prune();
   setInterval(prune, DAY_MS).unref();
 });

@@ -11,7 +11,7 @@ Merging `dev` into `main` deploys both. Never put secrets in the repo: paste the
 ## 0. Before the first deploy
 
 1. **Merge** this PR into `dev`, then `dev` into `main`.
-2. **Slash commands for every server.** With `DISCORD_GUILD_ID` set, `/relationship` and `/forget` exist only in that one server. Register them globally once from your laptop: empty `DISCORD_GUILD_ID` in `.env`, then run `pnpm commands:deploy`. Global commands can take a while to show up.
+2. **Slash commands:** nothing to do. The bot registers them for every server when it starts (Render logs: `[commands] registered 2 globally`). You can delete `DISCORD_GUILD_ID` from your `.env`; it's no longer used.
 3. **Recommended: a separate dev bot.** Production and your laptop must not share a token. Thanks to the `bot_lease` lock they can't both reply (the second one just waits), but then your local bot never connects while production runs.
    - Discord Developer Portal → New Application "Zero Two Dev" → Bot → enable **Message Content Intent** → copy its token into your local `.env`.
    - Optional but wise: a **Neon branch** (Neon console → Branches → New branch `dev`), with its pooled URL in your local `.env`, so testing doesn't write into production data.
