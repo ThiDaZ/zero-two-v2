@@ -15,13 +15,16 @@ vi.mock("@google/genai", () => ({
         if (step === "busy") throw new Error('ApiError: {"error":{"code":503,"status":"UNAVAILABLE"}}');
         if (step === "bad") throw new Error('ApiError: {"error":{"code":400,"status":"INVALID_ARGUMENT"}}');
         const text = step === "empty" ? "" : `{"reply":"from ${model}"}`;
-        return { candidates: [{ content: { parts: [{ text: "thinking...", thought: true }, { text }] } }] };
+        return {
+          candidates: [{ content: { parts: [{ text: "thinking...", thought: true }, { text }] } }],
+          usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: step === "empty" ? 0 : 50, thoughtsTokenCount: 5 },
+        };
       },
     };
   },
 }));
 
-const { createGeminiProvider } = await import("./gemini");
+const { createGeminiProvider, errorCode } = await import("./gemini");
 const make = () =>
   createGeminiProvider({ apiKey: "test", model: "gemma", fallbackModels: ["lite-a", "lite-b"], retryDelayMs: 1 });
 
@@ -65,6 +68,35 @@ describe("gemini provider fallback chain", () => {
     const p = createGeminiProvider({ apiKey: "test", model: "gemma", fallbackModels: [] });
     await expect(p.generate("hi")).rejects.toThrow(/503/);
     expect(calls).toEqual(["gemma"]);
+  });
+
+  it("reports every attempt to onCall with tokens, fallback flag and error code", async () => {
+    const seen: unknown[] = [];
+    const p = createGeminiProvider({
+      apiKey: "test",
+      model: "gemma",
+      fallbackModels: ["lite-a", "lite-b"],
+      onCall: (c) => seen.push({ ...c, latencyMs: typeof c.latencyMs }),
+    });
+    script = { gemma: ["busy"], "lite-a": ["empty"] };
+    await p.generate("hi");
+    expect(seen).toEqual([
+      { model: "gemma", ok: false, fallback: false, inputTokens: 0, outputTokens: 0, latencyMs: "number", error: "503" },
+      { model: "lite-a", ok: false, fallback: true, inputTokens: 1000, outputTokens: 5, latencyMs: "number", error: "empty" },
+      { model: "lite-b", ok: true, fallback: true, inputTokens: 1000, outputTokens: 55, latencyMs: "number", error: null },
+    ]);
+  });
+
+  it("a throwing onCall never breaks the reply", async () => {
+    const p = createGeminiProvider({ apiKey: "test", model: "gemma", onCall: () => { throw new Error("db down"); } });
+    expect(await p.generate("hi")).toBe('{"reply":"from gemma"}');
+  });
+
+  it("errorCode maps SDK errors to short codes", () => {
+    expect(errorCode(new Error('{"error":{"code":429}}'))).toBe("429");
+    expect(errorCode(new Error("This operation was aborted"))).toBe("timeout");
+    expect(errorCode(new Error("Empty response from x"))).toBe("empty");
+    expect(errorCode(new Error("socket hang up"))).toBe("error");
   });
 
   it("skips a busy model for the cooldown, then tries it again", async () => {

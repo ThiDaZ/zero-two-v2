@@ -1,5 +1,7 @@
 import { Client, Events, GatewayIntentBits, MessageFlags, Partials } from "discord.js";
 import { createProviderFromEnv } from "@zt/ai";
+import { pruneAiCalls, recordAiCall } from "@zt/core";
+import { getDb } from "@zt/db";
 import { commandMap } from "./commands/index";
 import { env } from "./env";
 import { createMessageHandler } from "./events/messageCreate";
@@ -14,10 +16,24 @@ const client = new Client({
   partials: [Partials.Channel], // needed to receive DMs
 });
 
-const provider = createProviderFromEnv();
+// Every model call is logged (tokens, latency, errors; no message text) for the admin's Usage page.
+// Fire-and-forget: a slow or failing insert never delays or breaks a reply.
+const provider = createProviderFromEnv({
+  onCall: (call) => {
+    recordAiCall(getDb(), call).catch((err) => console.warn("[usage] not recorded:", err instanceof Error ? err.message : err));
+  },
+});
+
+const DAY_MS = 86_400_000;
+const prune = () =>
+  pruneAiCalls(getDb())
+    .then((n) => n && console.log(`[usage] pruned ${n} old rows`))
+    .catch((err) => console.warn("[usage] prune failed:", err instanceof Error ? err.message : err));
 
 client.once(Events.ClientReady, (c) => {
   console.log(`[bot] logged in as ${c.user.tag} using ${provider.name}`);
+  void prune();
+  setInterval(prune, DAY_MS).unref();
 });
 
 client.on(Events.MessageCreate, createMessageHandler(client, provider));

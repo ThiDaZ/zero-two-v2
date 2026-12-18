@@ -156,3 +156,30 @@ export const loreEntries = pgTable(
 
 export type LoreEntry = typeof loreEntries.$inferSelect;
 export type NewLoreEntry = typeof loreEntries.$inferInsert;
+
+/**
+ * One row per model request (including busy/failed attempts), for the admin's
+ * Usage page: replies per day, fallback share, errors and estimated cost.
+ * No message text is stored here.
+ */
+export const aiCalls = pgTable(
+  "ai_calls",
+  {
+    id: serial("id").primaryKey(),
+    model: text("model").notNull(),
+    ok: boolean("ok").notNull(),
+    /** True when a later model in the chain answered (the primary was busy/slow). */
+    fallback: boolean("fallback").notNull().default(false),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    /** Answer tokens plus thinking tokens (both are billed as output). */
+    outputTokens: integer("output_tokens").notNull().default(0),
+    latencyMs: integer("latency_ms").notNull().default(0),
+    /** Short error code for failed calls: "503", "429", "timeout", "empty"… */
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("ai_calls_created_at_idx").on(t.createdAt)],
+);
+
+export type AiCall = typeof aiCalls.$inferSelect;
+export type NewAiCall = typeof aiCalls.$inferInsert;
