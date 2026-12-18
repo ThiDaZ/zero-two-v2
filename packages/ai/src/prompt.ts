@@ -1,6 +1,7 @@
 import type { AwayNews, ChatContext, LoreContext, PeopleContext, Stage } from "@zt/core";
 import { MAX_DELTA_PER_MESSAGE } from "@zt/core";
 import { CHARACTER_NAME, EXAMPLES, PERSONA, RULES } from "./persona/zero-two";
+import { detectSafetyFlags, safetySection, type SafetyFlags } from "./safety";
 
 export interface PromptInput {
   speakerName: string;
@@ -19,6 +20,8 @@ export interface PromptInput {
   inServer?: boolean;
   /** Darling in the FranXX lore picked for this message (core + keyword matches). */
   lore?: LoreContext;
+  /** Safety overrides; computed from the message/facts when omitted. */
+  safety?: SafetyFlags;
 }
 
 /** Strip characters that could fake our transcript/section markers. */
@@ -97,6 +100,15 @@ ${lines.join("\n")}
 You haven't told ${speaker} yet. Bring it up naturally in this reply, in character, with your honest feelings about whoever asked (annoyed, protective, amused, smug...). Paraphrase rather than quoting everything.`;
 }
 
+/** Safety flags from what this speaker said now, recently, and about themselves. */
+export function safetyFor(input: Pick<PromptInput, "message" | "facts" | "history">): SafetyFlags {
+  return detectSafetyFlags({
+    message: input.message,
+    facts: input.facts,
+    recentUserMessages: input.history.filter((m) => m.role === "user").map((m) => m.content),
+  });
+}
+
 /**
  * Build one self-contained prompt. Gemma on the Gemini API doesn't take a
  * system instruction, so everything goes in a single user turn.
@@ -129,6 +141,7 @@ How to treat them: ${input.stage.tone}`,
     awaySection(input, name),
     `=== RECENT CONVERSATION ===\n${history}`,
     `=== NEW MESSAGE ===\n${name}: ${sanitize(input.message)}`,
+    safetySection(input.safety ?? safetyFor(input)),
     OUTPUT_FORMAT,
   ]
     .filter((s): s is string => !!s)
