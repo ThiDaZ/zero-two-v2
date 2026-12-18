@@ -1,0 +1,306 @@
+"use client";
+
+import { ArrowLeftOutlined } from "@ant-design/icons";
+import { Alert, App, Button, Checkbox, Input, InputNumber, Radio, Select, Switch } from "antd";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMemo, useState, useTransition } from "react";
+import type { GuildDetail } from "@zt/core";
+import {
+  COOLDOWN_MAX,
+  COOLDOWN_MIN,
+  REPLY_MODES,
+  REPLY_MODE_INFO,
+  shouldReply,
+  validateGuildSettings,
+  type ReplySettings,
+} from "@zt/core/reply-rules";
+import { StageTag } from "@/components/Affection";
+import { MemberAvatar } from "@/components/MemberAvatar";
+import { PageHeader, Section } from "@/components/Page";
+import { ServerIcon } from "@/components/ServerIcon";
+import { Time } from "@/components/Time";
+import { saveGuildSettingsAction } from "@/server/guildActions";
+import styles from "./ServerDetail.module.css";
+
+const int = new Intl.NumberFormat("en-US");
+/** Digits only, checked as you type (InputNumber alone only fixes it on blur). */
+const DIGIT_KEYS = /^[0-9]$|^(Backspace|Delete|Tab|Arrow\w+|Home|End|Enter)$/;
+
+const settingsOf = (g: GuildDetail["guild"]): ReplySettings => ({
+  replyMode: g.replyMode,
+  chatChannelIds: g.chatChannelIds,
+  ignoredChannelIds: g.ignoredChannelIds,
+  respondToName: g.respondToName,
+  cooldownSeconds: g.cooldownSeconds,
+});
+
+const same = (a: ReplySettings, b: ReplySettings) => JSON.stringify(a) === JSON.stringify(b);
+
+export function ServerDetailView({ detail }: { detail: GuildDetail }) {
+  const { guild, members } = detail;
+  const { message } = App.useApp();
+  const router = useRouter();
+  const saved = useMemo(() => settingsOf(guild), [guild]);
+  const [form, setForm] = useState<ReplySettings>(saved);
+  const [cooldownText, setCooldownText] = useState<number | null>(saved.cooldownSeconds);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  const knownIds = guild.channels.map((c) => c.id);
+  const set = (patch: Partial<ReplySettings>) => {
+    setError(null);
+    setForm((f) => ({ ...f, ...patch }));
+  };
+  const dirty = !same(form, saved) || cooldownText !== form.cooldownSeconds;
+  const usesChannels = REPLY_MODE_INFO[form.replyMode].needsChannels;
+
+  // Grouped by category, in Discord's order. Saved ids that no longer exist stay visible so they can be removed.
+  const channelOptions = useMemo(() => {
+    const groups = new Map<string, { label: string; value: string }[]>();
+    for (const c of guild.channels) {
+      const key = c.category ?? "No category";
+      groups.set(key, [...(groups.get(key) ?? []), { label: `#${c.name}`, value: c.id }]);
+    }
+    const missing = [...new Set([...form.chatChannelIds, ...form.ignoredChannelIds])].filter((id) => !knownIds.includes(id));
+    const opts = [...groups].map(([label, options]) => ({ label, options }));
+    if (missing.length) opts.push({ label: "Deleted", options: missing.map((id) => ({ label: "#deleted-channel", value: id })) });
+    return opts;
+  }, [guild.channels, form.chatChannelIds, form.ignoredChannelIds, knownIds]);
+
+  const save = () => {
+    const candidate = { ...form, cooldownSeconds: cooldownText ?? -1 };
+    const v = validateGuildSettings(candidate, knownIds); // same rules as the server
+    if (!v.ok) return setError(v.error);
+    startTransition(async () => {
+      const res = await saveGuildSettingsAction(guild.id, v.value);
+      if (!res.ok) return setError(res.error);
+      setForm(v.value);
+      message.success("Saved. The bot picks it up within 30 seconds.");
+      router.refresh();
+    });
+  };
+
+  const reset = () => {
+    setForm(saved);
+    setCooldownText(saved.cooldownSeconds);
+    setError(null);
+  };
+
+  return (
+    <>
+      <Link href="/servers" className={styles.back}>
+        <ArrowLeftOutlined /> Servers
+      </Link>
+      <PageHeader
+        title={
+          <span className={styles.title}>
+            <ServerIcon id={guild.id} icon={guild.icon} name={guild.name} size={40} />
+            {guild.name}
+          </span>
+        }
+        meta={
+          <span className={styles.meta}>
+            <code>{guild.id}</code> · joined <Time value={guild.joinedAt} /> · synced <Time value={guild.syncedAt} />
+          </span>
+        }
+      />
+      {guild.leftAt && (
+        <Alert
+          type="warning"
+          style={{ marginBottom: 20 }}
+          title={
+            <>
+              Zero Two was removed from this server <Time value={guild.leftAt} />. Settings are kept in case she's added back.
+            </>
+          }
+        />
+      )}
+
+      <dl className={styles.stats}>
+        <div>
+          <dt>Members</dt>
+          <dd>{guild.memberCount !== null ? int.format(guild.memberCount) : "—"}</dd>
+        </div>
+        <div>
+          <dt>She knows</dt>
+          <dd>{int.format(members.length)}</dd>
+        </div>
+        <div>
+          <dt>Messages, 7 days</dt>
+          <dd>{int.format(detail.messages7d)}</dd>
+        </div>
+        <div>
+          <dt>Messages, all time</dt>
+          <dd>{int.format(detail.messagesTotal)}</dd>
+        </div>
+      </dl>
+
+      <div className={styles.grid}>
+        <div className={styles.main}>
+          <Section
+            title="When she replies"
+            extra={
+              <span className={styles.actions}>
+                {dirty && <span className={styles.unsaved}>Unsaved changes</span>}
+                <Button size="small" onClick={reset} disabled={!dirty || pending}>
+                  Reset
+                </Button>
+                <Button size="small" type="primary" onClick={save} disabled={!dirty} loading={pending}>
+                  Save
+                </Button>
+              </span>
+            }
+          >
+            {error && <Alert type="error" title={error} style={{ marginBottom: 16 }} />}
+
+            <div className={styles.modesWrap}>
+              <Radio.Group value={form.replyMode} onChange={(e) => set({ replyMode: e.target.value })} className={styles.modes} disabled={pending}>
+                {REPLY_MODES.map((m) => (
+                  <Radio key={m} value={m} className={`${styles.mode} ${form.replyMode === m ? styles.modeOn : ""}`}>
+                    <span className={styles.modeLabel}>{REPLY_MODE_INFO[m].label}</span>
+                    <span className={styles.modeDesc}>{REPLY_MODE_INFO[m].description}</span>
+                  </Radio>
+                ))}
+              </Radio.Group>
+            </div>
+
+            <div className={styles.field}>
+              <label htmlFor="chat-channels" className={styles.label}>
+                Chat channels
+                {!usesChannels && <span className={styles.hint}> · not used by “{REPLY_MODE_INFO[form.replyMode].label}”</span>}
+              </label>
+              <Select
+                id="chat-channels"
+                mode="multiple"
+                allowClear
+                placeholder="Pick channels where she answers every message"
+                value={form.chatChannelIds}
+                onChange={(v: string[]) => set({ chatChannelIds: v, ignoredChannelIds: form.ignoredChannelIds.filter((id) => !v.includes(id)) })}
+                options={channelOptions}
+                optionFilterProp="label"
+                disabled={pending}
+                className={usesChannels ? undefined : styles.dim}
+                style={{ width: "100%" }}
+              />
+              <p className={styles.help}>Threads and forum posts follow their parent channel.</p>
+            </div>
+
+            <div className={styles.field}>
+              <label htmlFor="ignored-channels" className={styles.label}>
+                Ignored channels
+              </label>
+              <Select
+                id="ignored-channels"
+                mode="multiple"
+                allowClear
+                placeholder="e.g. #rules, #announcements"
+                value={form.ignoredChannelIds}
+                onChange={(v: string[]) => set({ ignoredChannelIds: v, chatChannelIds: form.chatChannelIds.filter((id) => !v.includes(id)) })}
+                options={channelOptions}
+                optionFilterProp="label"
+                disabled={pending}
+                style={{ width: "100%" }}
+              />
+              <p className={styles.help}>She never replies here, even when mentioned.</p>
+            </div>
+
+            <div className={styles.row2}>
+              <label className={styles.switchRow}>
+                <Switch checked={form.respondToName} onChange={(v) => set({ respondToName: v })} disabled={pending} size="small" />
+                <span>
+                  <span className={styles.label}>Respond to her name</span>
+                  <span className={styles.help}>“zero two”, “02” or “002” counts as a mention. Times like “02:30” don’t.</span>
+                </span>
+              </label>
+
+              <div className={styles.cooldown}>
+                <label htmlFor="cooldown" className={styles.label}>
+                  Cooldown
+                </label>
+                <InputNumber
+                  id="cooldown"
+                  min={COOLDOWN_MIN}
+                  max={COOLDOWN_MAX}
+                  precision={0}
+                  value={cooldownText}
+                  suffix="sec"
+                  disabled={pending}
+                  onChange={(v) => {
+                    setError(null);
+                    setCooldownText(typeof v === "number" ? v : null);
+                    if (typeof v === "number") setForm((f) => ({ ...f, cooldownSeconds: v }));
+                  }}
+                  onKeyDown={(e) => {
+                    if (!e.ctrlKey && !e.metaKey && !DIGIT_KEYS.test(e.key)) e.preventDefault();
+                  }}
+                  onPaste={(e) => {
+                    if (!/^\d+$/.test(e.clipboardData.getData("text").trim())) e.preventDefault();
+                  }}
+                  style={{ width: 120 }}
+                />
+                <p className={styles.help}>Per person, {COOLDOWN_MIN}–{COOLDOWN_MAX}s.</p>
+              </div>
+            </div>
+          </Section>
+        </div>
+
+        <div className={styles.side}>
+          <Section title="Would she reply?">
+            <ReplyTester settings={form} channels={guild.channels} />
+          </Section>
+
+          <Section title="Members she knows here" flush>
+            {members.length === 0 ? (
+              <p className={styles.empty}>Nobody has talked to her in this server yet.</p>
+            ) : (
+              <ul className={styles.members}>
+                {members.map((m) => (
+                  <li key={m.id}>
+                    <Link href={`/users/${m.id}`} className={styles.member}>
+                      <MemberAvatar name={m.name} score={m.affection} size={28} />
+                      <span className={styles.memberName}>{m.name}</span>
+                      <StageTag score={m.affection} />
+                      <span className={styles.seen}>
+                        <Time value={m.lastSeenAt} />
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Runs the bot's own rule (shouldReply) against the current, unsaved settings. */
+function ReplyTester({ settings, channels }: { settings: ReplySettings; channels: GuildDetail["guild"]["channels"] }) {
+  const [channelId, setChannelId] = useState(channels[0]?.id ?? "");
+  const [mention, setMention] = useState(false);
+  const [text, setText] = useState("hey what's up");
+  const verdict = shouldReply(settings, { channelId, isMention: mention, isReplyToBot: false, text });
+  return (
+    <div className={styles.tester}>
+      <Select
+        value={channelId || undefined}
+        onChange={setChannelId}
+        options={channels.map((c) => ({ value: c.id, label: `#${c.name}` }))}
+        showSearch
+        optionFilterProp="label"
+        placeholder="Channel"
+        aria-label="Channel"
+        style={{ width: "100%" }}
+      />
+      <Input value={text} onChange={(e) => setText(e.target.value)} maxLength={200} aria-label="Message" />
+      <Checkbox checked={mention} onChange={(e) => setMention(e.target.checked)}>
+        @mentions her
+      </Checkbox>
+      <p className={verdict ? styles.yes : styles.no} role="status">
+        {verdict ? "She would reply." : "She would stay quiet."}
+      </p>
+    </div>
+  );
+}
