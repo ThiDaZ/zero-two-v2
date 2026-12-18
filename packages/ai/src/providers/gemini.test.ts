@@ -83,13 +83,38 @@ describe("gemini provider fallback chain", () => {
     const rid = (seen[0] as { requestId: string }).requestId;
     expect(rid).toMatch(/^[0-9a-f]{8}$/);
     expect(seen).toEqual([
-      { model: "gemma", ok: false, fallback: false, inputTokens: 0, outputTokens: 0, latencyMs: "number", error: "503", errorMessage: "503 UNAVAILABLE", requestId: rid },
-      { model: "lite-a", ok: false, fallback: true, inputTokens: 1000, outputTokens: 5, latencyMs: "number", error: "empty", errorMessage: "Empty response from lite-a (finish: unknown)", requestId: rid },
-      { model: "lite-b", ok: true, fallback: true, inputTokens: 1000, outputTokens: 55, latencyMs: "number", error: null, errorMessage: null, requestId: rid },
+      { model: "gemma", ok: false, fallback: false, inputTokens: 0, outputTokens: 0, latencyMs: "number", error: "503", errorMessage: "503 UNAVAILABLE", requestId: rid, gaveUp: false },
+      { model: "lite-a", ok: false, fallback: true, inputTokens: 1000, outputTokens: 5, latencyMs: "number", error: "empty", errorMessage: "Empty response from lite-a (finish: unknown)", requestId: rid, gaveUp: false },
+      { model: "lite-b", ok: true, fallback: true, inputTokens: 1000, outputTokens: 55, latencyMs: "number", error: null, errorMessage: null, requestId: rid, gaveUp: false },
     ]);
     seen.length = 0;
     await p.generate("again");
     expect((seen[0] as { requestId: string }).requestId).not.toBe(rid); // new reply, new id
+  });
+
+  it("marks gaveUp only on the attempt after which no model was tried", async () => {
+    const seen: { model: string; gaveUp: boolean }[] = [];
+    const onCall = (c: { model: string; gaveUp: boolean }) => seen.push({ model: c.model, gaveUp: c.gaveUp });
+    // Busy everywhere, twice: the retry round's last model is where she gives up.
+    script = { gemma: ["busy"], "lite-a": ["busy", "busy"], "lite-b": ["busy", "busy"] };
+    await createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: ["lite-a", "lite-b"], retryDelayMs: 1, onCall }).generate("x").catch(() => {});
+    expect(seen).toEqual([
+      { model: "gemma", gaveUp: false },
+      { model: "lite-a", gaveUp: false },
+      { model: "lite-b", gaveUp: false }, // a retry round still follows
+      { model: "lite-a", gaveUp: false },
+      { model: "lite-b", gaveUp: true },
+    ]);
+    // A non-retryable error (e.g. 404) gives up immediately, fallbacks or not.
+    seen.length = 0;
+    script = { gemma: ["bad"] };
+    await createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: ["lite-a"], onCall }).generate("x").catch(() => {});
+    expect(seen).toEqual([{ model: "gemma", gaveUp: true }]);
+    // No fallbacks: the only model failing is final.
+    seen.length = 0;
+    script = { gemma: ["busy"] };
+    await createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: [], onCall }).generate("x").catch(() => {});
+    expect(seen).toEqual([{ model: "gemma", gaveUp: true }]);
   });
 
   it("a throwing onCall never breaks the reply", async () => {

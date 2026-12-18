@@ -14,6 +14,8 @@ export interface AiCallRecord {
   errorMessage: string | null;
   /** Same id for every attempt made for one reply (main model + fallbacks). */
   requestId: string;
+  /** This failure was the last attempt: no model answered, so there was no reply. */
+  gaveUp: boolean;
 }
 
 export type OnAiCall = (call: AiCallRecord) => void;

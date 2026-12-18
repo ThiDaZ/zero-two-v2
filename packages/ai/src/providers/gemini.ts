@@ -59,6 +59,16 @@ export function errorMessage(err: unknown): string {
   return msg.length > MAX_ERROR_MESSAGE ? `${msg.slice(0, MAX_ERROR_MESSAGE - 1)}…` : msg;
 }
 
+/** A failed request plus its usage record; tryChain adds `gaveUp` and reports it. */
+class CallFailure extends Error {
+  constructor(
+    readonly cause: unknown,
+    readonly record: Omit<AiCallRecord, "gaveUp">,
+  ) {
+    super(String(cause));
+  }
+}
+
 /** Token counts from a response; thinking tokens are billed as output. */
 export function usageOf(res: GenerateContentResponse): { inputTokens: number; outputTokens: number } {
   const u = res.usageMetadata;
@@ -97,10 +107,11 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
     let usage = { inputTokens: 0, outputTokens: 0 };
     try {
       const text = await request(model, prompt, timeout, (u) => (usage = u));
-      report({ model, ok: true, fallback, ...usage, latencyMs: Date.now() - started, error: null, errorMessage: null, requestId });
+      report({ model, ok: true, fallback, ...usage, latencyMs: Date.now() - started, error: null, errorMessage: null, requestId, gaveUp: false });
       return text;
     } catch (err) {
-      report({
+      // Reported by tryChain, which knows whether another attempt follows.
+      throw new CallFailure(err, {
         model,
         ok: false,
         fallback,
@@ -110,7 +121,6 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
         errorMessage: errorMessage(err),
         requestId,
       });
-      throw err;
     }
   }
 
@@ -150,16 +160,22 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
     return free.length ? free : models; // all cooling down → try them anyway
   };
 
-  /** Try each model once; skip to the next only on busy/slow/empty errors. */
-  async function tryChain(models: string[], prompt: string, firstTimeout: number, requestId: string): Promise<string> {
+  /**
+   * Try each model once; skip to the next only on busy/slow/empty errors.
+   * `lastPass`: no retry round follows, so failing the last model means giving up.
+   */
+  async function tryChain(models: string[], prompt: string, firstTimeout: number, requestId: string, lastPass: boolean): Promise<string> {
     let lastErr: unknown;
     for (const [i, model] of models.entries()) {
       try {
         const text = await call(model, prompt, model === opts.model ? firstTimeout : 30_000, requestId);
         busyUntil.delete(model);
         return text;
-      } catch (err) {
-        if (!RETRYABLE.test(String(err))) throw err;
+      } catch (failure) {
+        const { cause: err, record } = failure as CallFailure;
+        const retryable = RETRYABLE.test(String(err));
+        report({ ...record, gaveUp: !retryable || (!models[i + 1] && lastPass) });
+        if (!retryable) throw err;
         lastErr = err;
         busyUntil.set(model, Date.now() + cooldownMs);
         const next = models[i + 1];
@@ -174,13 +190,13 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
     async generate(prompt) {
       const requestId = randomUUID().slice(0, 8);
       try {
-        return await tryChain(available([opts.model, ...fallbacks]), prompt, timeoutMs, requestId);
+        return await tryChain(available([opts.model, ...fallbacks]), prompt, timeoutMs, requestId, fallbacks.length === 0);
       } catch (err) {
         // Everything was busy at once: wait a moment and give the fallbacks one more go.
         if (!fallbacks.length || !RETRYABLE.test(String(err))) throw err;
         await new Promise((r) => setTimeout(r, retryDelayMs));
         console.warn("[ai] all models busy, retrying fallbacks once");
-        return tryChain(fallbacks, prompt, 30_000, requestId);
+        return tryChain(fallbacks, prompt, 30_000, requestId, true);
       }
     },
   };
