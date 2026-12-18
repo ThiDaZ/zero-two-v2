@@ -21,8 +21,8 @@ describe("invite links", () => {
   });
 
   it("can preselect a server; ignores a bad id", () => {
-    const u = new URL(inviteUrl(ID, "736831516113371136"));
-    expect(u.searchParams.get("guild_id")).toBe("736831516113371136");
+    const u = new URL(inviteUrl(ID, "222222222222222222"));
+    expect(u.searchParams.get("guild_id")).toBe("222222222222222222");
     expect(u.searchParams.get("disable_guild_select")).toBe("true");
     expect(new URL(inviteUrl(ID, "x&scope=admin")).searchParams.get("guild_id")).toBeNull();
   });
