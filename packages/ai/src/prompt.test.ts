@@ -66,7 +66,8 @@ describe("buildPrompt: lore", () => {
     expect(p).toContain("Humanity lives in Plantations.");
     expect(p).toContain("- Ichigo (015): Squad 13's leader.");
     expect(p).toContain("- [LATE-STORY SPOILER] The ending: You fly into space.");
-    expect(p).toContain("Don't bring them up yourself");
+    expect(p).toContain("Never bring them up yourself");
+    expect(p).toContain("put the actual answer in this same reply");
     // Lore sits before the relationship section, after the persona.
     expect(p.indexOf("WHAT YOU KNOW")).toBeLessThan(p.indexOf("YOUR RELATIONSHIP WITH"));
   });

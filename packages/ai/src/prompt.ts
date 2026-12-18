@@ -75,7 +75,7 @@ ${parts.join("\n\n")}
 Use this only when it fits the conversation; never recite it like a wiki, and keep your short Discord style. It's your own life: talk about it with feelings and opinions. Don't invent story events that aren't here.${
     hasSpoiler
       ? `
-[LATE-STORY SPOILER] items are things the story reveals near the end. Don't bring them up yourself. Share one only if they clearly ask about it (e.g. how the story ends, VIRM, your origin); otherwise tease and dodge ("you'll have to wait and see~").`
+[LATE-STORY SPOILER] items are things the story reveals near the end. Never bring them up yourself. If they clearly ask about one (e.g. how the story ends, VIRM, your origin), put the actual answer in this same reply: one playful line like "you really want spoilers? fine~", then tell them what happened, briefly and in character. Don't promise to tell and then stop. If they didn't clearly ask, don't mention it.`
       : ""
   }`;
 }
