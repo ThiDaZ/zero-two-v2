@@ -27,6 +27,16 @@
   --zt-negative: #c0392b;
   --zt-warning: #a86b00;
   --zt-danger-border: rgb(192 57 43 / 0.28);
+  /* Error console: dark "terminal" in both themes */
+  --zt-console-bg: #1f1b21;
+  --zt-console-line: #2b262e;
+  --zt-console-hover: #29242c;
+  --zt-console-text: #e6dfe4;
+  --zt-console-muted: #8f8693;
+  --zt-console-warn: #e3b341;
+  --zt-console-error: #ff7b72;
+  --zt-console-ok: #7ee2a8;
+  --zt-console-accent: #f38bb0;
 }
 
 :root[data-theme="dark"] {
@@ -57,6 +67,16 @@
   --zt-negative: #e5675a;
   --zt-warning: #d9a03f;
   --zt-danger-border: rgb(229 103 90 / 0.35);
+  /* Error console: dark "terminal" in both themes */
+  --zt-console-bg: #0f0d10;
+  --zt-console-line: #221d24;
+  --zt-console-hover: #1a161b;
+  --zt-console-text: #e6dfe4;
+  --zt-console-muted: #8f8693;
+  --zt-console-warn: #e3b341;
+  --zt-console-error: #ff7b72;
+  --zt-console-ok: #7ee2a8;
+  --zt-console-accent: #f38bb0;
 }
 
 *,
