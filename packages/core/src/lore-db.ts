@@ -1,4 +1,4 @@
-import { asc, eq, loreEntries, type Db, type LoreEntry, type NewLoreEntry } from "@zt/db";
+import { asc, eq, loreEntries, sql, type Db, type LoreEntry, type NewLoreEntry } from "@zt/db";
 import { matchLore, validateLoreInput, type LoreContext, type LoreInput, type Matchable } from "./lore";
 
 // ── DB access ────────────────────────────────────────────────────────────────
@@ -34,8 +34,27 @@ export function clearLoreCache(): void {
   cache = null;
 }
 
-export async function listLore(db: Db): Promise<LoreEntry[]> {
-  return db.select().from(loreEntries).orderBy(asc(loreEntries.kind), asc(loreEntries.title));
+/** Admin list row: everything except the (large) embedding, plus whether one exists. */
+export type LoreRow = Omit<LoreEntry, "embedding"> & { embedded: boolean };
+
+export async function listLore(db: Db): Promise<LoreRow[]> {
+  return db
+    .select({
+      id: loreEntries.id,
+      title: loreEntries.title,
+      kind: loreEntries.kind,
+      keywords: loreEntries.keywords,
+      content: loreEntries.content,
+      spoiler: loreEntries.spoiler,
+      alwaysOn: loreEntries.alwaysOn,
+      enabled: loreEntries.enabled,
+      priority: loreEntries.priority,
+      createdAt: loreEntries.createdAt,
+      updatedAt: loreEntries.updatedAt,
+      embedded: sql<boolean>`${loreEntries.embedding} is not null`,
+    })
+    .from(loreEntries)
+    .orderBy(asc(loreEntries.kind), asc(loreEntries.title));
 }
 
 /** Postgres unique-violation on the title index → friendly message. */
