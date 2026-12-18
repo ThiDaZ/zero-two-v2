@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, pgEnum, pgTable, primaryKey, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, vector } from "drizzle-orm/pg-core";
 
 export const messageRole = pgEnum("message_role", ["user", "assistant"]);
 
@@ -118,3 +118,41 @@ export const memberMentions = pgTable(
 );
 
 export type MemberMention = typeof memberMentions.$inferSelect;
+
+/** Embedding size reserved for Step 2 (RAG), e.g. gemini-embedding-001 with outputDimensionality 768. */
+export const LORE_EMBEDDING_DIMENSIONS = 768;
+
+export const loreKind = pgEnum("lore_kind", ["character", "place", "term", "event", "self"]);
+
+/**
+ * Darling in the FranXX lore, written from Zero Two's point of view.
+ * Step 1: picked by keyword triggers. Step 2: `embedding` filled for hybrid search.
+ */
+export const loreEntries = pgTable(
+  "lore_entries",
+  {
+    id: serial("id").primaryKey(),
+    title: text("title").notNull(),
+    kind: loreKind("kind").notNull().default("term"),
+    /** Lowercase trigger words/phrases matched as whole words in the chat. */
+    keywords: text("keywords").array().notNull().default(sql`'{}'::text[]`),
+    content: text("content").notNull(),
+    /** Late-story spoiler: only shared when someone clearly asks. */
+    spoiler: boolean("spoiler").notNull().default(false),
+    /** Always in the prompt (short core world summary), regardless of keywords. */
+    alwaysOn: boolean("always_on").notNull().default(false),
+    enabled: boolean("enabled").notNull().default(true),
+    /** Tie-breaker when more entries match than fit in the prompt. */
+    priority: integer("priority").notNull().default(0),
+    embedding: vector("embedding", { dimensions: LORE_EMBEDDING_DIMENSIONS }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => sql`now()`),
+  },
+  (t) => [uniqueIndex("lore_entries_title_idx").on(sql`lower(${t.title})`)],
+);
+
+export type LoreEntry = typeof loreEntries.$inferSelect;
+export type NewLoreEntry = typeof loreEntries.$inferInsert;

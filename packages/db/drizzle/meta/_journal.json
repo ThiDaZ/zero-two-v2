@@ -29,6 +29,13 @@
       "when": 1797501302630,
       "tag": "0003_impressions_and_mentions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797573776281,
+      "tag": "0004_lorebook",
+      "breakpoints": true
     }
   ]
 }
