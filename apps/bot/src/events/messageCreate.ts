@@ -1,19 +1,43 @@
 import type { Client, Message } from "discord.js";
 import { generateReply, type TextProvider } from "@zt/ai";
-import { applyDelta, getAwayNews, getChatContext, getLoreForPrompt, getMentionedPeople, recordExchange, type LoreContext } from "@zt/core";
+import {
+  applyDelta,
+  getAwayNews,
+  getChatContext,
+  getDmsEnabled,
+  getLoreForPrompt,
+  getMentionedPeople,
+  getReplySettings,
+  recordExchange,
+  shouldReply,
+  type LoreContext,
+} from "@zt/core";
 import { getDb } from "@zt/db";
-import { env, USER_COOLDOWN_MS } from "../env";
+import { DM_COOLDOWN_MS } from "../env";
 
 const lastReplyAt = new Map<string, number>();
 const inFlight = new Set<string>();
 
-/** Should she answer this message? Mention, reply to her, or a dedicated chat channel. */
-function isForBot(client: Client, message: Message): boolean {
+/**
+ * Should she answer, and with what cooldown? DMs: every message while DMs are on.
+ * Servers: that server's reply mode, chat/ignored channels and name trigger (admin → Servers).
+ */
+async function replyDecision(client: Client, message: Message): Promise<{ reply: boolean; cooldownMs: number }> {
   const me = client.user;
-  if (!me) return false;
-  if (env.chatChannelIds.has(message.channelId)) return true;
-  if (message.mentions.users.has(me.id)) return true;
-  return message.mentions.repliedUser?.id === me.id;
+  if (!me) return { reply: false, cooldownMs: 0 };
+  const db = getDb();
+  if (!message.guildId) return { reply: await getDmsEnabled(db), cooldownMs: DM_COOLDOWN_MS };
+
+  const settings = await getReplySettings(db, message.guildId);
+  const botRole = message.guild?.members.me?.roles.botRole;
+  const reply = shouldReply(settings, {
+    channelId: message.channelId,
+    parentId: message.channel.isThread() ? message.channel.parentId : null,
+    isMention: message.mentions.users.has(me.id) || (!!botRole && message.mentions.roles.has(botRole.id)),
+    isReplyToBot: message.mentions.repliedUser?.id === me.id,
+    text: message.content,
+  });
+  return { reply, cooldownMs: settings.cooldownSeconds * 1000 };
 }
 
 function cleanContent(client: Client, message: Message): string {
@@ -55,14 +79,23 @@ async function sendReply(message: Message, content: string): Promise<void> {
 export function createMessageHandler(client: Client, provider: TextProvider) {
   return async function onMessage(message: Message): Promise<void> {
     if (message.author.bot || message.system) return;
-    if (!isForBot(client, message)) return;
+    const userId = message.author.id;
+    if (inFlight.has(userId)) return;
+
+    let decision: { reply: boolean; cooldownMs: number };
+    try {
+      decision = await replyDecision(client, message);
+    } catch (err) {
+      console.error("[messageCreate] reply settings unavailable:", err instanceof Error ? err.message : err);
+      return; // stay quiet rather than reply where she may not be wanted
+    }
+    if (!decision.reply) return;
 
     const text = cleanContent(client, message);
     if (!text) return;
 
-    const userId = message.author.id;
     const now = Date.now();
-    if (inFlight.has(userId) || now - (lastReplyAt.get(userId) ?? 0) < USER_COOLDOWN_MS) return;
+    if (inFlight.has(userId) || now - (lastReplyAt.get(userId) ?? 0) < decision.cooldownMs) return;
     inFlight.add(userId);
 
     // Discord's typing indicator lasts ~10s; refresh it while the model is slow.
