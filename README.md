@@ -4,6 +4,8 @@
 
 A Discord AI chat bot with Zero Two's personality (*Darling in the FranXX*). Each member gets their own memory and a relationship meter, and there's a web admin.
 
+> **Fan project.** Zero Two and *Darling in the FranXX* belong to their respective owners (TRIGGER / CloverWorks / A-1 Pictures / Aniplex). This project isn't affiliated with or endorsed by them. All dialogue examples and lore text in this repo are original. The bot tells people it's an AI when they sincerely ask.
+
 ## Stack
 - **Monorepo:** pnpm workspaces + Turborepo
 - **Bot:** Node + TypeScript + discord.js v14 (`apps/bot`)
@@ -77,14 +79,24 @@ Run `pnpm redteam` after changing the persona, prompt or model.
 ## Deploying
 Bot on **Render** (free web service, `render.yaml`, kept awake by an UptimeRobot ping to `/health`), admin on **Vercel** (`apps/admin`), database on **Neon**, all in Singapore. Step-by-step: [docs/DEPLOY.md](docs/DEPLOY.md). Only one bot process can be connected at a time (a `bot_lease` row in the database), so deploys and a stray local `pnpm dev` never make her reply twice.
 
+## Run your own
+Fork it, follow **Setup** above with your own Discord application, Gemini key and Neon database, then host it with [docs/DEPLOY.md](docs/DEPLOY.md) (it runs on free tiers). Everything else (reply modes, channels, lore) is configured in the admin.
+
 ## Contributing workflow
 - Branches: `feature/*`, `fix/*`, `docs/*`, `chore/*` from `dev` → PR into `dev` → PR `dev` → `main`. Never commit to `main` directly.
 - Commits: small and focused, one logical change each, using [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `ci:`, `docs:`, `chore:`).
 - CI (`.github/workflows/ci.yml`) runs on every PR and push to `dev`/`main`: typecheck, tests, admin build, and a check that `schema.ts` changes come with a committed migration.
 - Dependabot opens weekly dependency PRs against `dev`.
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for details, and [SECURITY.md](SECURITY.md) to report a vulnerability privately.
+
 ## Later (not in MVP)
 - Discord OAuth login for the admin (alongside the password login)
 - Persona editing from the admin
 - RAG Step 2: hybrid keyword + `pgvector` search for lore, then for per-user memories once they outgrow the 30-fact cap
 - Fine-tuned Gemma (LoRA) served from an HF Inference Endpoint or Ollama: add a provider in `packages/ai/src/providers/`
+
+## License
+The **code** is released under the [MIT License](LICENSE), © 2026 Thidas Wickramarachchi.
+
+The **character artwork** (`apps/admin/public/zero-two*.webp`, `apps/admin/src/app/icon.png`, `apple-icon.png`, `favicon.ico`) is **not** covered by the MIT License and belongs to its respective owners. Replace it with your own images if you redistribute or deploy the project.
