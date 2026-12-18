@@ -10,7 +10,9 @@ export const USAGE_STREAM_URL = "/api/usage/stream";
 /**
  * Keeps the Usage snapshot fresh over Server-Sent Events.
  * - Closes the stream while the tab is hidden (no DB polling for a tab nobody sees).
- * - EventSource reconnects by itself after network blips or the server's 30-min recycle.
+ * - EventSource reconnects by itself after network blips or the server's planned
+ *   recycle (every ~5 min on Vercel, 30 min elsewhere). A "recycle" event comes
+ *   first, so that reconnect doesn't show as "Reconnecting".
  * - A 401 (session expired) makes EventSource give up for good: that's "offline".
  */
 export function useLiveUsage(initial: UsageSnapshot | null) {
@@ -26,7 +28,14 @@ export function useLiveUsage(initial: UsageSnapshot | null) {
       setStatus((s) => (s === "live" ? s : "connecting"));
       const source = new EventSource(USAGE_STREAM_URL);
       es = source;
-      source.onopen = () => setStatus("live");
+      let recycling = false;
+      source.onopen = () => {
+        recycling = false;
+        setStatus("live");
+      };
+      source.addEventListener("recycle", () => {
+        recycling = true;
+      });
       source.addEventListener("snapshot", (e) => {
         try {
           setSnapshot(JSON.parse((e as MessageEvent<string>).data) as UsageSnapshot);
@@ -40,7 +49,7 @@ export function useLiveUsage(initial: UsageSnapshot | null) {
         if (source.readyState === EventSource.CLOSED) {
           es = null;
           setStatus("offline");
-        } else {
+        } else if (!recycling) {
           setStatus("reconnecting");
         }
       };
