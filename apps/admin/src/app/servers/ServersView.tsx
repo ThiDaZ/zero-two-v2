@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import type { GuildListRow } from "@zt/core";
 import { REPLY_MODE_INFO } from "@zt/core/reply-rules";
 import { PageHeader, Section } from "@/components/Page";
+import { HelpTip } from "@/components/HelpTip";
 import { ServerIcon } from "@/components/ServerIcon";
 import { Time } from "@/components/Time";
 import { setDmsEnabledAction } from "@/server/guildActions";
@@ -35,9 +36,14 @@ export function ServersView({ rows, dmsEnabled, error }: { rows: GuildListRow[];
       ),
     },
     {
-      title: "Replies",
+      title: (
+        <span className={styles.th}>
+          Replies
+          <HelpTip label="Replies" title="The server’s reply mode. Open a server to change it, pick chat channels or ignore channels." />
+        </span>
+      ),
       key: "mode",
-      width: 230,
+      width: 260,
       render: (_, r) => (
         <span className={styles.mode} data-mode={r.replyMode}>
           <i className={styles.modeDot} aria-hidden />
@@ -52,17 +58,27 @@ export function ServersView({ rows, dmsEnabled, error }: { rows: GuildListRow[];
       ),
     },
     {
-      title: "She knows",
+      title: (
+        <span className={styles.th}>
+          She knows
+          <HelpTip label="She knows" title="Members who have talked to her in this server." />
+        </span>
+      ),
       dataIndex: "knownMembers",
-      width: 110,
+      width: 140,
       align: "right",
       sorter: (a, b) => a.knownMembers - b.knownMembers,
       render: (n: number) => <span className={styles.num}>{int.format(n)}</span>,
     },
     {
-      title: "Messages, 7d",
+      title: (
+        <span className={styles.th}>
+          Messages, 7d
+          <HelpTip label="Messages, 7 days" title="Messages people sent her here in the last 7 days. Each one is one AI call." />
+        </span>
+      ),
       dataIndex: "messages7d",
-      width: 130,
+      width: 160,
       align: "right",
       sorter: (a, b) => a.messages7d - b.messages7d,
       render: (n: number) => <span className={n ? styles.num : `${styles.num} ${styles.muted}`}>{int.format(n)}</span>,
@@ -106,7 +122,17 @@ export function ServersView({ rows, dmsEnabled, error }: { rows: GuildListRow[];
       </div>
 
       <div className={styles.spaced}>
-        <Section title="Direct messages">
+        <Section
+          title={
+            <>
+              Direct messages
+              <HelpTip
+                label="Direct messages"
+                title="DMs don’t belong to any server, so this one switch controls them. Her memories and relationship with each person are shared between DMs and servers."
+              />
+            </>
+          }
+        >
           <DmSwitch initial={dmsEnabled} />
         </Section>
       </div>

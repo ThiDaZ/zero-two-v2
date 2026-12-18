@@ -16,6 +16,7 @@ import {
   type ReplySettings,
 } from "@zt/core/reply-rules";
 import { StageTag } from "@/components/Affection";
+import { HelpTip } from "@/components/HelpTip";
 import { MemberAvatar } from "@/components/MemberAvatar";
 import { PageHeader, Section } from "@/components/Page";
 import { ServerIcon } from "@/components/ServerIcon";
@@ -119,15 +120,24 @@ export function ServerDetailView({ detail }: { detail: GuildDetail }) {
 
       <dl className={styles.stats}>
         <div>
-          <dt>Members</dt>
+          <dt>
+            Members
+            <HelpTip label="Members" title="Everyone in the Discord server, as reported by Discord." />
+          </dt>
           <dd>{guild.memberCount !== null ? int.format(guild.memberCount) : "—"}</dd>
         </div>
         <div>
-          <dt>She knows</dt>
+          <dt>
+            She knows
+            <HelpTip label="She knows" title="Members who have talked to her in this server. Only they can come up when someone asks her about another member here." />
+          </dt>
           <dd>{int.format(members.length)}</dd>
         </div>
         <div>
-          <dt>Messages, 7 days</dt>
+          <dt>
+            Messages, 7 days
+            <HelpTip label="Messages, 7 days" title="Messages people sent her in this server in the last 7 days (her replies aren't counted). Each one is one AI call." />
+          </dt>
           <dd>{int.format(detail.messages7d)}</dd>
         </div>
         <div>
@@ -139,7 +149,15 @@ export function ServerDetailView({ detail }: { detail: GuildDetail }) {
       <div className={styles.grid}>
         <div className={styles.main}>
           <Section
-            title="When she replies"
+            title={
+              <>
+                When she replies
+                <HelpTip
+                  label="When she replies"
+                  title="Pick a mode, then fine-tune it with channels, her name and the cooldown. Changes reach the bot within 30 seconds after you save."
+                />
+              </>
+            }
             extra={
               <span className={styles.actions}>
                 {dirty && <span className={styles.unsaved}>Unsaved changes</span>}
@@ -158,7 +176,10 @@ export function ServerDetailView({ detail }: { detail: GuildDetail }) {
               <Radio.Group value={form.replyMode} onChange={(e) => set({ replyMode: e.target.value })} className={styles.modes} disabled={pending}>
                 {REPLY_MODES.map((m) => (
                   <Radio key={m} value={m} className={`${styles.mode} ${form.replyMode === m ? styles.modeOn : ""}`}>
-                    <span className={styles.modeLabel}>{REPLY_MODE_INFO[m].label}</span>
+                    <span className={styles.modeLabel}>
+                      {REPLY_MODE_INFO[m].label}
+                      <HelpTip label={REPLY_MODE_INFO[m].label} title={REPLY_MODE_INFO[m].example} />
+                    </span>
                     <span className={styles.modeDesc}>{REPLY_MODE_INFO[m].description}</span>
                   </Radio>
                 ))}
@@ -168,7 +189,11 @@ export function ServerDetailView({ detail }: { detail: GuildDetail }) {
             <div className={styles.field}>
               <label htmlFor="chat-channels" className={styles.label}>
                 Chat channels
-                {!usesChannels && <span className={styles.hint}> · not used by “{REPLY_MODE_INFO[form.replyMode].label}”</span>}
+                <HelpTip
+                  label="Chat channels"
+                  title="Channels where she answers every message, no @mention needed. Used by “Mentions + chat channels” and “Chat channels only”. The list is kept when you switch modes, so switching back restores it."
+                />
+                {!usesChannels && <span className={styles.hint}>Not used by “{REPLY_MODE_INFO[form.replyMode].label}”</span>}
               </label>
               <Select
                 id="chat-channels"
@@ -189,6 +214,10 @@ export function ServerDetailView({ detail }: { detail: GuildDetail }) {
             <div className={styles.field}>
               <label htmlFor="ignored-channels" className={styles.label}>
                 Ignored channels
+                <HelpTip
+                  label="Ignored channels"
+                  title="She never replies here, even when someone @mentions her. Good for #rules, #announcements or serious channels. This wins over every mode."
+                />
               </label>
               <Select
                 id="ignored-channels"
@@ -209,7 +238,13 @@ export function ServerDetailView({ detail }: { detail: GuildDetail }) {
               <label className={styles.switchRow}>
                 <Switch checked={form.respondToName} onChange={(v) => set({ respondToName: v })} disabled={pending} size="small" />
                 <span>
-                  <span className={styles.label}>Respond to her name</span>
+                  <span className={styles.label}>
+                    Respond to her name
+                    <HelpTip
+                      label="Respond to her name"
+                      title="Writing “zero two”, “zerotwo”, “02” or “002” counts as a mention, so people don’t need to @ her. Times and numbers like “02:30” or “2.02” are ignored. Doesn’t apply in “Chat channels only” outside chat channels."
+                    />
+                  </span>
                   <span className={styles.help}>“zero two”, “02” or “002” counts as a mention. Times like “02:30” don’t.</span>
                 </span>
               </label>
@@ -217,6 +252,10 @@ export function ServerDetailView({ detail }: { detail: GuildDetail }) {
               <div className={styles.cooldown}>
                 <label htmlFor="cooldown" className={styles.label}>
                   Cooldown
+                  <HelpTip
+                    label="Cooldown"
+                    title="Minimum seconds between two replies to the same person. Messages sent during the cooldown are ignored, not queued. Raise it in busy servers to save API quota; 0 turns it off."
+                  />
                 </label>
                 <InputNumber
                   id="cooldown"
@@ -246,11 +285,26 @@ export function ServerDetailView({ detail }: { detail: GuildDetail }) {
         </div>
 
         <div className={styles.side}>
-          <Section title="Would she reply?">
+          <Section
+            title={
+              <>
+                Would she reply?
+                <HelpTip label="Would she reply?" title="A quick check using the bot’s own rule against the settings on the left, including unsaved changes. Nothing is sent to Discord." />
+              </>
+            }
+          >
             <ReplyTester settings={form} channels={guild.channels} />
           </Section>
 
-          <Section title="Members she knows here" flush>
+          <Section
+            title={
+              <>
+                Members she knows here
+                <HelpTip label="Members she knows here" title="People who have talked to her in this server, most recent first. Their relationship with her is the same in every server." />
+              </>
+            }
+            flush
+          >
             {members.length === 0 ? (
               <p className={styles.empty}>Nobody has talked to her in this server yet.</p>
             ) : (
@@ -284,6 +338,7 @@ function ReplyTester({ settings, channels }: { settings: ReplySettings; channels
   const verdict = shouldReply(settings, { channelId, isMention: mention, isReplyToBot: false, text });
   return (
     <div className={styles.tester}>
+      <p className={styles.testerIntro}>Pick a channel and type a message to see what she’d do.</p>
       <Select
         value={channelId || undefined}
         onChange={setChannelId}

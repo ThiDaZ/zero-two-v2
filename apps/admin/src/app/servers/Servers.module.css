@@ -6,6 +6,7 @@
 }
 
 .surface :global(.ant-table-thead > tr > th) {
+  white-space: nowrap;
   font-size: 13px;
   font-weight: 500;
   border-bottom-color: var(--zt-border);
@@ -112,9 +113,15 @@
 .dm > span {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .dm :global(.ant-switch) {
   margin-top: 2px;
+}
+
+.th {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
 }
