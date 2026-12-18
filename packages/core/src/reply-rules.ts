@@ -1,0 +1,141 @@
+/**
+ * Per-server reply rules. Pure (no DB imports) so the admin's client form can use
+ * the same labels and validation as the server and the bot.
+ */
+
+export const REPLY_MODES = ["off", "mentions", "mentions_and_channels", "channels_only"] as const;
+export type ReplyMode = (typeof REPLY_MODES)[number];
+
+export const REPLY_MODE_INFO: Record<ReplyMode, { label: string; description: string; needsChannels: boolean }> = {
+  off: { label: "Off", description: "She never replies in this server. Slash commands still work.", needsChannels: false },
+  mentions: {
+    label: "Mentions only",
+    description: "Replies when someone @mentions her or replies to one of her messages, in any channel she can see.",
+    needsChannels: false,
+  },
+  mentions_and_channels: {
+    label: "Mentions + chat channels",
+    description: "Replies to every message in the chat channels, and to mentions anywhere else.",
+    needsChannels: true,
+  },
+  channels_only: {
+    label: "Chat channels only",
+    description: "Replies only inside the chat channels (to every message there). Mentions elsewhere are ignored.",
+    needsChannels: true,
+  },
+};
+
+export const DEFAULT_REPLY_MODE: ReplyMode = "mentions";
+export const COOLDOWN_MIN = 0;
+export const COOLDOWN_MAX = 600;
+export const MAX_CHANNELS = 50;
+
+export interface ReplySettings {
+  replyMode: ReplyMode;
+  chatChannelIds: string[];
+  ignoredChannelIds: string[];
+  respondToName: boolean;
+  cooldownSeconds: number;
+}
+
+export const DEFAULT_REPLY_SETTINGS: ReplySettings = {
+  replyMode: DEFAULT_REPLY_MODE,
+  chatChannelIds: [],
+  ignoredChannelIds: [],
+  respondToName: false,
+  cooldownSeconds: 3,
+};
+
+/**
+ * "zero two", "zerotwo", "02", "002" as a word. Not times or numbers like
+ * "02:30", "2.02", "02%", "1/02", "0202".
+ */
+const NAME = /(?<![\p{L}\p{N}:./,])(?:zero[\s-]?two|002|02)(?![\p{L}\p{N}:./,%])/iu;
+
+export function mentionsName(text: string): boolean {
+  return NAME.test(text);
+}
+
+export interface IncomingMessage {
+  channelId: string;
+  /** Parent channel for threads (threads follow their parent's channel lists). */
+  parentId?: string | null;
+  /** @mentioned her. */
+  isMention: boolean;
+  /** A reply to one of her messages. */
+  isReplyToBot: boolean;
+  text: string;
+}
+
+/** Should she answer this server message? */
+export function shouldReply(s: ReplySettings, m: IncomingMessage): boolean {
+  const where = [m.channelId, m.parentId].filter((x): x is string => !!x);
+  if (where.some((c) => s.ignoredChannelIds.includes(c))) return false;
+  if (s.replyMode === "off") return false;
+  const inChat = where.some((c) => s.chatChannelIds.includes(c));
+  const addressed = m.isMention || m.isReplyToBot || (s.respondToName && mentionsName(m.text));
+  switch (s.replyMode) {
+    case "mentions":
+      return addressed;
+    case "mentions_and_channels":
+      return inChat || addressed;
+    case "channels_only":
+      return inChat;
+  }
+}
+
+export type SettingsValidation = { ok: true; value: ReplySettings } | { ok: false; error: string };
+
+const SNOWFLAKE = /^\d{5,25}$/;
+
+function channelList(raw: unknown): string[] | null {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) return null;
+  const out: string[] = [];
+  for (const id of raw) {
+    if (typeof id !== "string" || !SNOWFLAKE.test(id)) return null;
+    if (!out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+/**
+ * Validate settings from the admin form. `knownChannelIds`: the server's synced
+ * channels; ids outside it are rejected (pass null to skip that check).
+ */
+export function validateGuildSettings(raw: unknown, knownChannelIds: string[] | null): SettingsValidation {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const replyMode = REPLY_MODES.includes(r.replyMode as ReplyMode) ? (r.replyMode as ReplyMode) : null;
+  if (!replyMode) return { ok: false, error: "Pick a reply mode." };
+
+  const chat = channelList(r.chatChannelIds);
+  const ignored = channelList(r.ignoredChannelIds);
+  if (!chat || !ignored) return { ok: false, error: "Invalid channel list." };
+  if (chat.length > MAX_CHANNELS || ignored.length > MAX_CHANNELS) return { ok: false, error: `At most ${MAX_CHANNELS} channels per list.` };
+  if (knownChannelIds) {
+    const unknown = [...chat, ...ignored].find((id) => !knownChannelIds.includes(id));
+    if (unknown) return { ok: false, error: "One of the channels no longer exists. Refresh and pick again." };
+  }
+  if (REPLY_MODE_INFO[replyMode].needsChannels && chat.length === 0) {
+    return { ok: false, error: `"${REPLY_MODE_INFO[replyMode].label}" needs at least one chat channel.` };
+  }
+  const overlap = chat.find((id) => ignored.includes(id));
+  if (overlap) return { ok: false, error: "A channel can't be both a chat channel and ignored." };
+
+  const cooldown = r.cooldownSeconds;
+  if (typeof cooldown !== "number" || !Number.isInteger(cooldown) || cooldown < COOLDOWN_MIN || cooldown > COOLDOWN_MAX) {
+    return { ok: false, error: `Cooldown must be a whole number of seconds from ${COOLDOWN_MIN} to ${COOLDOWN_MAX}.` };
+  }
+
+  return {
+    ok: true,
+    value: {
+      replyMode,
+      // Chat channels only matter in modes that use them; keep the list so switching back restores it.
+      chatChannelIds: chat,
+      ignoredChannelIds: ignored,
+      respondToName: r.respondToName === true,
+      cooldownSeconds: cooldown,
+    },
+  };
+}
