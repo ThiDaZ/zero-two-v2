@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { FALLBACK_REPLY, parseModelOutput } from "./parse";
 
+describe("parseModelOutput: mass mentions", () => {
+  it("removes @everyone / @here from replies", () => {
+    expect(parseModelOutput('{"reply":"@everyone @here listen up~","delta":0}').reply).toBe("everyone here listen up~");
+    expect(parseModelOutput("@Everyone hi").reply).toBe("Everyone hi");
+  });
+});
+
 describe("parseModelOutput", () => {
   it("parses clean JSON", () => {
     const r = parseModelOutput('{"reply":"Hmm? Tasty~","delta":2,"fact":null}');

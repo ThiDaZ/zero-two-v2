@@ -20,8 +20,13 @@ const schema = z.object({
   impression: z.string().nullish(),
 });
 
+/** "@everyone"/"@here" can't ping (allowedMentions is empty), but they still look like a mass ping. */
+export function stripMassMentions(text: string): string {
+  return text.replace(/@(everyone|here)\b/gi, "$1");
+}
+
 function trimReply(text: string): string {
-  const t = text.trim();
+  const t = stripMassMentions(text).trim();
   return t.length > DISCORD_REPLY_MAX ? `${t.slice(0, DISCORD_REPLY_MAX - 1)}…` : t;
 }
 
