@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { aiCalls, type Db } from "@zt/db";
 import { createTestDb } from "./test-db";
-import { estimateCost, getRecentAiCalls, getUsageCursor, getUsageSummary, localDate, pruneAiCalls, recordAiCall, summarize } from "./usage";
+import { buildErrorLog, estimateCost, getErrorLog, getRecentAiCalls, getUsageCursor, getUsageSummary, localDate, pruneAiCalls, recordAiCall, summarize } from "./usage";
 
 describe("estimateCost", () => {
   it("uses paid rates per 1M tokens; Gemma is free; unknown is null", () => {
@@ -51,6 +51,32 @@ describe("summarize", () => {
   });
 });
 
+describe("buildErrorLog", () => {
+  const now = Date.parse("2026-12-18T10:00:00Z");
+  const at = (secAgo: number) => new Date(now - secAgo * 1000);
+  const fail = (id: number, requestId: string | null, secAgo = 600) => ({ id, model: "gemma", error: "503", errorMessage: "503 UNAVAILABLE", latencyMs: 400, requestId, createdAt: at(secAgo) });
+
+  it("marks recovered (with the rescuing model), failed, pending and unknown", () => {
+    const attempts = [
+      { id: 1, model: "gemma", ok: false, latencyMs: 400, requestId: "aa" },
+      { id: 2, model: "lite", ok: true, latencyMs: 900, requestId: "aa" },
+      { id: 3, model: "gemma", ok: false, latencyMs: 400, requestId: "bb" },
+      { id: 4, model: "lite", ok: false, latencyMs: 30000, requestId: "bb" },
+      { id: 5, model: "gemma", ok: false, latencyMs: 400, requestId: "cc" },
+    ];
+    const log = buildErrorLog([fail(5, "cc", 10), fail(4, "bb"), fail(3, "bb"), fail(1, "aa"), fail(0, null)], attempts, now);
+    expect(log.map((e) => [e.id, e.outcome, e.attempt, e.attempts])).toEqual([
+      [5, "pending", 1, 1],
+      [4, "failed", 2, 2],
+      [3, "failed", 1, 2],
+      [1, "recovered", 1, 2],
+      [0, "unknown", 0, 0],
+    ]);
+    expect(log[3]!.recoveredBy).toEqual({ model: "lite", latencyMs: 900 });
+    expect(log[0]!.at).toBe(at(10).toISOString());
+  });
+});
+
 describe("usage DB", () => {
   let db: Db;
   beforeAll(async () => {
@@ -87,6 +113,13 @@ describe("usage DB", () => {
     expect(recent).toHaveLength(2);
     expect(recent[0]!.id).toBeGreaterThan(recent[1]!.id);
     expect(recent[0]!.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T.*Z$/);
+  });
+
+  it("error log links a failure to the fallback that answered", async () => {
+    await recordAiCall(db, { model: "gemma-4-26b-a4b-it", ok: false, error: "503", errorMessage: "503 UNAVAILABLE", requestId: "req1" });
+    await recordAiCall(db, { model: "gemini-3.1-flash-lite", ok: true, fallback: true, latencyMs: 800, requestId: "req1" });
+    const [top] = await getErrorLog(db, { limit: 1 });
+    expect(top).toMatchObject({ code: "503", message: "503 UNAVAILABLE", outcome: "recovered", attempt: 1, attempts: 2, recoveredBy: { model: "gemini-3.1-flash-lite", latencyMs: 800 } });
   });
 
   it("prunes old rows only", async () => {
