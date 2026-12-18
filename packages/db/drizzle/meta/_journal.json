@@ -57,6 +57,20 @@
       "when": 1797578468028,
       "tag": "0007_ai_call_gave_up",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797583677159,
+      "tag": "0008_guilds",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797601263262,
+      "tag": "0009_bot_lease",
+      "breakpoints": true
     }
   ]
 }

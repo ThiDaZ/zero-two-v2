@@ -71,13 +71,15 @@ describe("createUsageStream", () => {
 
   it("closes after maxMs and when the client aborts", async () => {
     const s1 = createUsageStream({ signal: new AbortController().signal, maxMs: 30, getCursor: async () => "a", getSnapshot: async () => ({}) });
-    expect(await readFor(s1, 200)).toMatch(/\[closed\]$/);
+    expect(await readFor(s1, 200)).toMatch(/event: recycle\ndata: \{\}\n\n\[closed\]$/); // planned recycle is announced first
 
     const ac = new AbortController();
     const getCursor = vi.fn(async () => "a");
     const s2 = createUsageStream({ signal: ac.signal, pollMs: 5, getCursor, getSnapshot: async () => ({}) });
     setTimeout(() => ac.abort(), 20);
-    expect(await readFor(s2, 200)).toMatch(/\[closed\]$/);
+    const out2 = await readFor(s2, 200);
+    expect(out2).toMatch(/\[closed\]$/);
+    expect(out2).not.toContain("event: recycle"); // a client abort isn't a recycle
     const calls = getCursor.mock.calls.length;
     await new Promise((r) => setTimeout(r, 40));
     expect(getCursor.mock.calls.length).toBe(calls); // polling stopped

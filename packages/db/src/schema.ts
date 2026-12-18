@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, vector } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, smallint, text, timestamp, uniqueIndex, vector } from "drizzle-orm/pg-core";
 
 export const messageRole = pgEnum("message_role", ["user", "assistant"]);
 
@@ -189,3 +189,76 @@ export const aiCalls = pgTable(
 
 export type AiCall = typeof aiCalls.$inferSelect;
 export type NewAiCall = typeof aiCalls.$inferInsert;
+
+/**
+ * When she replies in a server:
+ * - off: never (slash commands still work)
+ * - mentions: @mention or a reply to her message, in any channel
+ * - mentions_and_channels: every message in chatChannelIds, mentions elsewhere
+ * - channels_only: only inside chatChannelIds (every message there)
+ */
+export const replyMode = pgEnum("reply_mode", ["off", "mentions", "mentions_and_channels", "channels_only"]);
+
+/** A text channel she can see, synced by the bot (so the admin can pick channels by name). */
+export interface GuildChannel {
+  id: string;
+  name: string;
+  /** Category name, if any. */
+  category: string | null;
+  position: number;
+}
+
+/** Servers the bot is (or was) in, with per-server reply settings. Kept in sync by the bot. */
+export const guilds = pgTable("guilds", {
+  id: text("id").primaryKey(), // Discord guild ID
+  name: text("name").notNull(),
+  /** Icon hash for cdn.discordapp.com/icons/{id}/{hash}.png */
+  icon: text("icon"),
+  memberCount: integer("member_count"),
+  channels: jsonb("channels").$type<GuildChannel[]>().notNull().default(sql`'[]'::jsonb`),
+  joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Set when the bot is removed; cleared if it's added back. */
+  leftAt: timestamp("left_at", { withTimezone: true }),
+  syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  // ── settings ──
+  replyMode: replyMode("reply_mode").notNull().default("mentions"),
+  chatChannelIds: text("chat_channel_ids").array().notNull().default(sql`'{}'::text[]`),
+  ignoredChannelIds: text("ignored_channel_ids").array().notNull().default(sql`'{}'::text[]`),
+  /** "zero two" / "02" in a message counts as a mention. */
+  respondToName: boolean("respond_to_name").notNull().default(false),
+  cooldownSeconds: integer("cooldown_seconds").notNull().default(3),
+  settingsUpdatedAt: timestamp("settings_updated_at", { withTimezone: true }),
+});
+
+export type Guild = typeof guilds.$inferSelect;
+export type NewGuild = typeof guilds.$inferInsert;
+
+/** Global bot settings (a single row, id = 1). */
+export const botSettings = pgTable(
+  "bot_settings",
+  {
+    id: smallint("id").primaryKey().default(1),
+    dmsEnabled: boolean("dms_enabled").notNull().default(true),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("bot_settings_single_row", sql`${t.id} = 1`)],
+);
+
+export type BotSettings = typeof botSettings.$inferSelect;
+
+/**
+ * Who may run the bot right now. Exactly one process per Discord application
+ * holds the lease and connects to Discord; others wait. Prevents double replies
+ * during Render's zero-downtime deploys (old + new instance overlap ~60s) and if
+ * a laptop runs the same token as production.
+ */
+export const botLease = pgTable("bot_lease", {
+  /** Discord application (client) ID: a dev bot with its own app never waits on production. */
+  key: text("key").primaryKey(),
+  /** Random per-process id. */
+  holder: text("holder").notNull(),
+  /** Where the holder runs (e.g. "render" / hostname), for the logs. */
+  host: text("host"),
+  acquiredAt: timestamp("acquired_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});

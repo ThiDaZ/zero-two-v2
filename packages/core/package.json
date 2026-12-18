@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./relationship": "./src/relationship.ts",
-    "./lore": "./src/lore.ts"
+    "./lore": "./src/lore.ts",
+    "./reply-rules": "./src/reply-rules.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

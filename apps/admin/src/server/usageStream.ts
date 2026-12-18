@@ -95,7 +95,13 @@ export function createUsageStream<T>(opts: UsageStreamOptions<T>): ReadableStrea
       void tick(true);
       timers.push(setInterval(() => void tick(), pollMs));
       timers.push(setInterval(() => send(enc.encode(": ping\n\n")), heartbeatMs));
-      timers.push(setTimeout(close, maxMs));
+      // Planned recycle: say so first, so the page reconnects quietly instead of showing "Reconnecting".
+      timers.push(
+        setTimeout(() => {
+          send(sseEvent("recycle", {}));
+          close();
+        }, maxMs),
+      );
     },
     cancel() {
       close();

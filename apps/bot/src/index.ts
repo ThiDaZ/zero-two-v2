@@ -3,8 +3,11 @@ import { createProviderFromEnv } from "@zt/ai";
 import { pruneAiCalls, recordAiCall } from "@zt/core";
 import { getDb } from "@zt/db";
 import { commandMap } from "./commands/index";
+import { syncCommands } from "./commands/register";
 import { env } from "./env";
+import { registerGuildSync } from "./events/guilds";
 import { createMessageHandler } from "./events/messageCreate";
+import { acquireBotLease, type HeldLease } from "./lease";
 
 const client = new Client({
   intents: [
@@ -32,10 +35,12 @@ const prune = () =>
 
 client.once(Events.ClientReady, (c) => {
   console.log(`[bot] logged in as ${c.user.tag} using ${provider.name}`);
+  void syncCommands(c);
   void prune();
   setInterval(prune, DAY_MS).unref();
 });
 
+registerGuildSync(client);
 client.on(Events.MessageCreate, createMessageHandler(client, provider));
 
 client.on(Events.InteractionCreate, async (interaction) => {
@@ -52,11 +57,26 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 });
 
+let stopping = false;
+let lease: HeldLease | null = null;
+
+/** Disconnect first, then hand the lease to the next instance right away. */
+async function shutdown(code: number): Promise<void> {
+  if (stopping) return;
+  stopping = true;
+  await client.destroy().catch(() => {});
+  await lease?.release();
+  process.exit(code);
+}
+
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     console.log(`[bot] ${signal}, shutting down`);
-    void client.destroy().finally(() => process.exit(0));
+    void shutdown(0);
   });
 }
 
-await client.login(env.token);
+// Only one instance may be connected to Discord at a time (see lease.ts).
+// Exit code 1 if we lose it, so the host can restart us as a standby.
+lease = await acquireBotLease({ token: env.token, onLost: () => void shutdown(1), isStopping: () => stopping });
+if (lease && !stopping) await client.login(env.token);

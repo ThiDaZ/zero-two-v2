@@ -1,0 +1,34 @@
+# Render Blueprint: the Discord bot as a background worker.
+# The admin runs on Vercel (see docs/DEPLOY.md); the database is Neon.
+#
+# Secrets use `sync: false`: Render asks for them once, when you create the
+# Blueprint. Change them later in the dashboard (service → Environment).
+services:
+  - type: worker
+    name: zero-two-bot
+    runtime: node
+    region: singapore # same region as the Neon database (ap-southeast-1)
+    plan: starter # 0.5 CPU / 512 MB; the bot uses ~125 MB
+    branch: main
+    autoDeploy: true
+    # pnpm version comes from package.json "packageManager". Node comes from .node-version.
+    # Installs only the bot and the workspace packages it uses.
+    buildCommand: npx --yes pnpm@12.29.0 install --frozen-lockfile --filter "@zt/bot..."
+    # Runs before each deploy goes live. Migrations are additive, so the old instance keeps working meanwhile.
+    preDeployCommand: cd packages/db && ./node_modules/.bin/drizzle-kit migrate
+    startCommand: cd apps/bot && ./node_modules/.bin/tsx src/index.ts
+    # Render keeps the old instance for ~60s after the new one starts. The bot_lease row
+    # makes the new one wait until the old one has disconnected, so she never replies twice.
+    envVars:
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DATABASE_URL # Neon *pooled* connection string
+        sync: false
+      - key: AI_MODEL
+        sync: false
+      - key: AI_FALLBACK_MODEL
+        sync: false
+      - key: DATABASE_POOL_MAX
+        value: "5"

@@ -159,65 +159,131 @@
   padding: 32px 40px 56px;
 }
 
-/* Narrow screens: the sidebar becomes a top bar. */
-@media (max-width: 860px) {
+/* ── Phones and tablets: top bar + drawer ───────────────── */
+.topbar {
+  display: none;
+}
+
+.iconButton {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--zt-text-2);
+  font-size: 18px;
+  cursor: pointer;
+  transition-property: background-color, color;
+  transition-duration: 120ms;
+  transition-timing-function: ease-out;
+}
+
+.iconButton:hover {
+  background: var(--zt-hover-overlay);
+  color: var(--zt-text);
+}
+
+.iconButton:active {
+  scale: 0.96;
+}
+
+.iconButton:focus-visible {
+  outline: 2px solid var(--zt-accent);
+  outline-offset: 1px;
+}
+
+.topBrand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: inherit;
+}
+
+.topBrand:hover {
+  color: inherit;
+}
+
+.topPage {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--zt-muted);
+}
+
+/* The drawer panel uses the same surface as the desktop sidebar. */
+.drawerRoot :global(.ant-drawer-section),
+.drawerRoot :global(.ant-drawer-content) {
+  background: var(--zt-sidebar);
+}
+
+.drawerInner {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 12px 12px max(16px, env(safe-area-inset-bottom));
+}
+
+.drawerHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 12px;
+}
+
+.drawerHead .brand {
+  padding: 4px 8px;
+}
+
+.drawerInner .navItem {
+  min-height: 44px; /* touch targets */
+  font-size: 15px;
+}
+
+.drawerInner .themeOption {
+  height: 36px;
+}
+
+@media (max-width: 1023px) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
   }
   .sidebar {
-    position: sticky;
-    z-index: 10;
-    height: auto;
-    flex-direction: row;
-    align-items: center;
-    gap: 4px;
-    padding: 8px 12px;
-    border-right: 0;
-    border-bottom: 1px solid var(--zt-border);
-  }
-  .brand {
-    padding: 0 8px 0 0;
-  }
-  .brand > span {
     display: none;
   }
-  .nav {
-    flex-direction: row;
-    justify-content: flex-end;
-  }
-  .navItem {
-    width: auto;
-  }
-  .footer {
-    flex-direction: row;
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
     align-items: center;
-    padding: 0;
-    border: 0;
-  }
-  .themeSwitch {
-    grid-template-columns: repeat(3, 28px);
-  }
-  .themeOption {
-    height: 26px;
-  }
-  .footer .navItem {
-    font-size: 0;
-    gap: 0;
+    gap: 8px;
+    min-height: 56px;
+    padding: 8px 16px 8px 8px;
+    padding-top: max(8px, env(safe-area-inset-top));
+    background: color-mix(in srgb, var(--zt-sidebar) 88%, transparent);
+    backdrop-filter: saturate(1.4) blur(10px);
+    border-bottom: 1px solid var(--zt-border);
   }
   .content {
-    padding: 24px 16px 40px;
+    max-width: none;
+    padding: 24px 24px 48px;
   }
 }
 
-/* Phones: icon-only nav (labels stay as accessible names). */
-@media (max-width: 480px) {
-  .nav .navItem {
-    font-size: 0;
-    gap: 0;
-    padding: 0 10px;
-  }
-  .nav .navIcon {
-    font-size: 17px;
+@media (max-width: 640px) {
+  .content {
+    padding: 20px 16px 40px;
   }
 }
