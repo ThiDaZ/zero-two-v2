@@ -38,7 +38,7 @@ Invite the bot with the `bot` + `applications.commands` scopes and these permiss
 `https://discord.com/oauth2/authorize?client_id=<DISCORD_CLIENT_ID>&scope=bot+applications.commands&permissions=84992`
 
 ## How she replies
-- She answers when @mentioned, when someone replies to her, or on every message in `BOT_CHANNEL_IDS`.
+- **When she answers** is set per server in the admin's **Servers** page: *Off*, *Mentions only* (default for new servers), *Mentions + chat channels*, or *Chat channels only*, plus ignored channels, "respond to her name" (`zero two` / `02`, not times like `02:30`) and a per-person cooldown. Threads follow their parent channel. DMs have one global on/off switch. The bot syncs every server and its channels (on startup, join, leave and channel edits), so servers show up even before anyone talks to her there. Changes reach the bot within 30 seconds. Memory and relationship stay **global per user** across servers.
 - Each prompt contains: persona + rules + example dialogues, the member's relationship stage, remembered facts, the last 15 messages, and the new message.
 - The model returns `{reply, delta, fact}`. The `delta` is **clamped to ±5 in code**, so prompt tricks can't jump stages. Every change is logged in `relationship_events`.
 - **She remembers other members, per server only.** Mention someone (an @mention, or their name, with one typo allowed for names of 5+ letters) and she recalls them if they've talked to her **in the same server**. She shares her feelings about them to anyone, but their remembered facts only to askers she's at least **Friendly** with. In DMs and other servers she doesn't know them. `/forget` also removes a member from what others can learn.
