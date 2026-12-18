@@ -245,3 +245,20 @@ export const botSettings = pgTable(
 );
 
 export type BotSettings = typeof botSettings.$inferSelect;
+
+/**
+ * Who may run the bot right now. Exactly one process per Discord application
+ * holds the lease and connects to Discord; others wait. Prevents double replies
+ * during Render's zero-downtime deploys (old + new instance overlap ~60s) and if
+ * a laptop runs the same token as production.
+ */
+export const botLease = pgTable("bot_lease", {
+  /** Discord application (client) ID: a dev bot with its own app never waits on production. */
+  key: text("key").primaryKey(),
+  /** Random per-process id. */
+  holder: text("holder").notNull(),
+  /** Where the holder runs (e.g. "render" / hostname), for the logs. */
+  host: text("host"),
+  acquiredAt: timestamp("acquired_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
