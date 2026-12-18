@@ -25,17 +25,16 @@ packages/
 ## Setup
 1. **Install:** `pnpm install`
 2. **Env:** `cp .env.example .env`, then fill in:
-   - `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_GUILD_ID`. In the Discord Developer Portal → Bot, enable the **Message Content Intent**.
+   - `DISCORD_TOKEN`, plus `DISCORD_CLIENT_ID` (only for the admin's *Add to server* button). In the Discord Developer Portal → Bot, enable the **Message Content Intent**.
    - `GEMINI_API_KEY` from https://aistudio.google.com/apikey
    - `DATABASE_URL`: Neon → your project → Connect → connection string
    - `ADMIN_USER` / `ADMIN_PASSWORD`: your admin login
    - `ADMIN_SESSION_SECRET`: 32+ random characters (`openssl rand -base64 32`) used to sign the login cookie. The admin shows "locked" until both the password and this are set.
 3. **Database:** `pnpm db:migrate`, then `pnpm lore:seed` to load her Darling in the FranXX lore
-4. **Slash commands:** `pnpm commands:deploy` (registers them instantly to `DISCORD_GUILD_ID`)
+4. **Slash commands:** nothing to do. The bot registers `/relationship` and `/forget` for every server each time it starts (and removes old server-only copies). To try a command change instantly in one test server: `pnpm commands:deploy --guild <serverId>`; `--clear-guild <serverId>` removes it again.
 5. **Run:** `pnpm dev` starts the bot and the admin (http://localhost:3100). Use `pnpm dev:bot` or `pnpm dev:admin` for just one.
 
-Invite the bot with the `bot` + `applications.commands` scopes and these permissions: View Channels, Send Messages, Read Message History and Embed Links (permissions integer `84992`):
-`https://discord.com/oauth2/authorize?client_id=<DISCORD_CLIENT_ID>&scope=bot+applications.commands&permissions=84992`
+Invite the bot with the **Add to server** button on the admin's Servers page.
 
 ## How she replies
 - **When she answers** is set per server in the admin's **Servers** page: *Off*, *Mentions only* (default for new servers), *Mentions + chat channels*, or *Chat channels only*, plus ignored channels, "respond to her name" (`zero two` / `02`, not times like `02:30`) and a per-person cooldown. Threads follow their parent channel. DMs have one global on/off switch. The bot syncs every server and its channels (on startup, join, leave and channel edits), so servers show up even before anyone talks to her there. Changes reach the bot within 30 seconds. Memory and relationship stay **global per user** across servers.
