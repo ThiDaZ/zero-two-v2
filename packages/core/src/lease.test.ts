@@ -55,7 +55,7 @@ describe("bot lease", () => {
 
 describe("botIdFromToken", () => {
   it("reads the id from the token's first segment", () => {
-    const id = "876460705027608616";
+    const id = "111111111111111111";
     const fake = `${Buffer.from(id).toString("base64").replace(/=+$/, "")}.XXXXXX.not-a-real-secret`;
     expect(botIdFromToken(fake)).toBe(id);
   });
