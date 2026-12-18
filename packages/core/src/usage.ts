@@ -274,13 +274,13 @@ export interface ErrorLogEntry {
   recoveredBy: { model: string; latencyMs: number } | null;
 }
 
-/** Longer than the worst-case fallback chain (20s main + 30s per fallback + retry). */
+/** Without a gaveUp flag, treat a request as still running for this long (worst-case chain). */
 const PENDING_MS = 150_000;
 
 /** Pure: attach outcomes to failed rows using all attempts of their requests. */
 export function buildErrorLog(
   failed: { id: number; model: string; error: string | null; errorMessage: string | null; latencyMs: number; requestId: string | null; createdAt: Date | string }[],
-  attempts: { id: number; model: string; ok: boolean; latencyMs: number; requestId: string | null }[],
+  attempts: { id: number; model: string; ok: boolean; latencyMs: number; requestId: string | null; gaveUp?: boolean }[],
   now = Date.now(),
 ): ErrorLogEntry[] {
   const byRequest = new Map<string, typeof attempts>();
@@ -296,7 +296,13 @@ export function buildErrorLog(
     const group = f.requestId ? byRequest.get(f.requestId) : undefined;
     if (!group?.length) return { ...base, attempt: 0, attempts: 0, outcome: "unknown" as const, recoveredBy: null };
     const rescue = group.find((a) => a.ok);
-    const outcome: ErrorOutcome = rescue ? "recovered" : now - at.getTime() < PENDING_MS ? "pending" : "failed";
+    // The provider marks the attempt it gave up on; timing is only a fallback for rows
+    // logged before that flag existed.
+    const outcome: ErrorOutcome = rescue
+      ? "recovered"
+      : group.some((a) => a.gaveUp) || now - at.getTime() >= PENDING_MS
+        ? "failed"
+        : "pending";
     return {
       ...base,
       attempt: group.findIndex((a) => a.id === f.id) + 1,
@@ -329,7 +335,7 @@ export async function getErrorLog(db: Db, opts: { limit?: number; days?: number;
   const ids = [...new Set(failed.map((f) => f.requestId).filter((r): r is string => !!r))];
   const attempts = ids.length
     ? await db
-        .select({ id: aiCalls.id, model: aiCalls.model, ok: aiCalls.ok, latencyMs: aiCalls.latencyMs, requestId: aiCalls.requestId })
+        .select({ id: aiCalls.id, model: aiCalls.model, ok: aiCalls.ok, latencyMs: aiCalls.latencyMs, requestId: aiCalls.requestId, gaveUp: aiCalls.gaveUp })
         .from(aiCalls)
         .where(inArray(aiCalls.requestId, ids))
         .orderBy(asc(aiCalls.id))

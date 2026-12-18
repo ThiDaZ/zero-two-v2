@@ -63,17 +63,19 @@ describe("buildErrorLog", () => {
       { id: 3, model: "gemma", ok: false, latencyMs: 400, requestId: "bb" },
       { id: 4, model: "lite", ok: false, latencyMs: 30000, requestId: "bb" },
       { id: 5, model: "gemma", ok: false, latencyMs: 400, requestId: "cc" },
+      { id: 6, model: "bad-model", ok: false, latencyMs: 200, requestId: "dd", gaveUp: true },
     ];
-    const log = buildErrorLog([fail(5, "cc", 10), fail(4, "bb"), fail(3, "bb"), fail(1, "aa"), fail(0, null)], attempts, now);
+    const log = buildErrorLog([fail(6, "dd", 5), fail(5, "cc", 10), fail(4, "bb"), fail(3, "bb"), fail(1, "aa"), fail(0, null)], attempts, now);
     expect(log.map((e) => [e.id, e.outcome, e.attempt, e.attempts])).toEqual([
+      [6, "failed", 1, 1], // gave up seconds ago: failed right away, not "pending"
       [5, "pending", 1, 1],
       [4, "failed", 2, 2],
       [3, "failed", 1, 2],
       [1, "recovered", 1, 2],
       [0, "unknown", 0, 0],
     ]);
-    expect(log[3]!.recoveredBy).toEqual({ model: "lite", latencyMs: 900 });
-    expect(log[0]!.at).toBe(at(10).toISOString());
+    expect(log[4]!.recoveredBy).toEqual({ model: "lite", latencyMs: 900 });
+    expect(log[1]!.at).toBe(at(10).toISOString());
   });
 });
 
