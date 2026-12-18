@@ -176,9 +176,13 @@ export const aiCalls = pgTable(
     latencyMs: integer("latency_ms").notNull().default(0),
     /** Short error code for failed calls: "503", "429", "timeout", "empty"… */
     error: text("error"),
+    /** Provider's error message (redacted, truncated). Never contains prompt/message text. */
+    errorMessage: text("error_message"),
+    /** Groups the attempts of one reply, so a failure can show which fallback rescued it. */
+    requestId: text("request_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("ai_calls_created_at_idx").on(t.createdAt)],
+  (t) => [index("ai_calls_created_at_idx").on(t.createdAt), index("ai_calls_request_id_idx").on(t.requestId)],
 );
 
 export type AiCall = typeof aiCalls.$inferSelect;
