@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { GoogleGenAI, ThinkingLevel, type GenerateContentResponse } from "@google/genai";
 import type { AiCallRecord, OnAiCall, TextProvider } from "./types";
 
@@ -28,6 +29,34 @@ export function errorCode(err: unknown): string {
   if (/abort|timed? ?out|DEADLINE/i.test(s)) return "timeout";
   if (/Empty response/i.test(s)) return "empty";
   return "error";
+}
+
+const MAX_ERROR_MESSAGE = 300;
+
+/**
+ * Human-readable error for the admin's error log. Prefers the API's own
+ * `error.message`; strips anything that looks like an API key. Our SDK errors
+ * never include the prompt, so no user text ends up here.
+ */
+export function errorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  let msg = raw;
+  const json = raw.indexOf("{");
+  if (json >= 0) {
+    try {
+      const e = (JSON.parse(raw.slice(json)) as { error?: { code?: number; message?: string; status?: string } }).error;
+      if (e?.message) msg = [e.status, e.message].filter(Boolean).join(": ");
+      else if (e?.status || e?.code) msg = [e.code, e.status].filter(Boolean).join(" ");
+    } catch {
+      /* not JSON: keep the raw text */
+    }
+  }
+  msg = msg
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[key]")
+    .replace(/([?&](?:key|api_key|apiKey)=)[^&\s"]+/gi, "$1[key]")
+    .replace(/\s+/g, " ")
+    .trim();
+  return msg.length > MAX_ERROR_MESSAGE ? `${msg.slice(0, MAX_ERROR_MESSAGE - 1)}…` : msg;
 }
 
 /** Token counts from a response; thinking tokens are billed as output. */
@@ -62,16 +91,25 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
   };
 
   /** One request, reported to onCall either way. */
-  async function call(model: string, prompt: string, timeout: number): Promise<string> {
+  async function call(model: string, prompt: string, timeout: number, requestId: string): Promise<string> {
     const started = Date.now();
     const fallback = model !== opts.model;
     let usage = { inputTokens: 0, outputTokens: 0 };
     try {
       const text = await request(model, prompt, timeout, (u) => (usage = u));
-      report({ model, ok: true, fallback, ...usage, latencyMs: Date.now() - started, error: null });
+      report({ model, ok: true, fallback, ...usage, latencyMs: Date.now() - started, error: null, errorMessage: null, requestId });
       return text;
     } catch (err) {
-      report({ model, ok: false, fallback, ...usage, latencyMs: Date.now() - started, error: errorCode(err) });
+      report({
+        model,
+        ok: false,
+        fallback,
+        ...usage,
+        latencyMs: Date.now() - started,
+        error: errorCode(err),
+        errorMessage: errorMessage(err),
+        requestId,
+      });
       throw err;
     }
   }
@@ -113,11 +151,11 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
   };
 
   /** Try each model once; skip to the next only on busy/slow/empty errors. */
-  async function tryChain(models: string[], prompt: string, firstTimeout: number): Promise<string> {
+  async function tryChain(models: string[], prompt: string, firstTimeout: number, requestId: string): Promise<string> {
     let lastErr: unknown;
     for (const [i, model] of models.entries()) {
       try {
-        const text = await call(model, prompt, model === opts.model ? firstTimeout : 30_000);
+        const text = await call(model, prompt, model === opts.model ? firstTimeout : 30_000, requestId);
         busyUntil.delete(model);
         return text;
       } catch (err) {
@@ -134,14 +172,15 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
   return {
     name: [opts.model, ...fallbacks].map((m, i) => (i ? m : `gemini:${m}`)).join(" → "),
     async generate(prompt) {
+      const requestId = randomUUID().slice(0, 8);
       try {
-        return await tryChain(available([opts.model, ...fallbacks]), prompt, timeoutMs);
+        return await tryChain(available([opts.model, ...fallbacks]), prompt, timeoutMs, requestId);
       } catch (err) {
         // Everything was busy at once: wait a moment and give the fallbacks one more go.
         if (!fallbacks.length || !RETRYABLE.test(String(err))) throw err;
         await new Promise((r) => setTimeout(r, retryDelayMs));
         console.warn("[ai] all models busy, retrying fallbacks once");
-        return tryChain(fallbacks, prompt, 30_000);
+        return tryChain(fallbacks, prompt, 30_000, requestId);
       }
     },
   };

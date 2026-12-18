@@ -10,6 +10,10 @@ export interface AiCallRecord {
   latencyMs: number;
   /** Short code for failures: "503", "429", "timeout", "empty", "error"… */
   error: string | null;
+  /** Provider's error message, redacted and truncated (no prompt text). */
+  errorMessage: string | null;
+  /** Same id for every attempt made for one reply (main model + fallbacks). */
+  requestId: string;
 }
 
 export type OnAiCall = (call: AiCallRecord) => void;

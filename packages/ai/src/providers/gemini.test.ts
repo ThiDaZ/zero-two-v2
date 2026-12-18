@@ -24,7 +24,7 @@ vi.mock("@google/genai", () => ({
   },
 }));
 
-const { createGeminiProvider, errorCode } = await import("./gemini");
+const { createGeminiProvider, errorCode, errorMessage } = await import("./gemini");
 const make = () =>
   createGeminiProvider({ apiKey: "test", model: "gemma", fallbackModels: ["lite-a", "lite-b"], retryDelayMs: 1 });
 
@@ -80,16 +80,31 @@ describe("gemini provider fallback chain", () => {
     });
     script = { gemma: ["busy"], "lite-a": ["empty"] };
     await p.generate("hi");
+    const rid = (seen[0] as { requestId: string }).requestId;
+    expect(rid).toMatch(/^[0-9a-f]{8}$/);
     expect(seen).toEqual([
-      { model: "gemma", ok: false, fallback: false, inputTokens: 0, outputTokens: 0, latencyMs: "number", error: "503" },
-      { model: "lite-a", ok: false, fallback: true, inputTokens: 1000, outputTokens: 5, latencyMs: "number", error: "empty" },
-      { model: "lite-b", ok: true, fallback: true, inputTokens: 1000, outputTokens: 55, latencyMs: "number", error: null },
+      { model: "gemma", ok: false, fallback: false, inputTokens: 0, outputTokens: 0, latencyMs: "number", error: "503", errorMessage: "503 UNAVAILABLE", requestId: rid },
+      { model: "lite-a", ok: false, fallback: true, inputTokens: 1000, outputTokens: 5, latencyMs: "number", error: "empty", errorMessage: "Empty response from lite-a (finish: unknown)", requestId: rid },
+      { model: "lite-b", ok: true, fallback: true, inputTokens: 1000, outputTokens: 55, latencyMs: "number", error: null, errorMessage: null, requestId: rid },
     ]);
+    seen.length = 0;
+    await p.generate("again");
+    expect((seen[0] as { requestId: string }).requestId).not.toBe(rid); // new reply, new id
   });
 
   it("a throwing onCall never breaks the reply", async () => {
     const p = createGeminiProvider({ apiKey: "test", model: "gemma", onCall: () => { throw new Error("db down"); } });
     expect(await p.generate("hi")).toBe('{"reply":"from gemma"}');
+  });
+
+  it("errorMessage prefers the API message and redacts keys", () => {
+    expect(errorMessage(new Error('ApiError: {"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}'))).toBe(
+      "UNAVAILABLE: This model is currently experiencing high demand.",
+    );
+    expect(errorMessage(new Error("fetch failed https://x.googleapis.com/v1?key=AIzaSyA1234567890abcdefghijkl&alt=sse"))).toBe(
+      "fetch failed https://x.googleapis.com/v1?key=[key]&alt=sse",
+    );
+    expect(errorMessage(new Error("x".repeat(500)))).toHaveLength(300);
   });
 
   it("errorCode maps SDK errors to short codes", () => {
