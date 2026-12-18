@@ -2,7 +2,7 @@
 
 | Part | Where | Cost | Deploys from |
 |---|---|---|---|
-| Bot | **Render** background worker (`render.yaml`), Singapore | $7/mo (Starter) | `main` |
+| Bot | **Render** free web service (`render.yaml`), Singapore, kept awake by **UptimeRobot** | free | `main` |
 | Admin | **Vercel** (`apps/admin`), functions in Singapore (`apps/admin/vercel.json`) | free (Hobby: personal, non-commercial use) | `main` |
 | Database | **Neon** (already set up), Singapore | free tier | — |
 
@@ -18,15 +18,42 @@ Merging `dev` into `main` deploys both. Never put secrets in the repo: paste the
 
 ## 1. Render (bot)
 
+The free tier has no background workers, so the bot runs as a **free web service** with a tiny health server:
+
+| Endpoint | Answers | Used by |
+|---|---|---|
+| `/live` | 200 whenever the process is up (also while it waits for the lease) | Render's health check, so deploys can go live |
+| `/health` | 200 only when she's connected to Discord, otherwise 503 with the phase (`standby`, `disconnected`…) | UptimeRobot: keeps her awake **and** emails you when she's offline |
+
 1. render.com → **New → Blueprint** → connect GitHub → pick `ThiDaZ/zero-two-v2`. Render reads `render.yaml`.
 2. It asks for the secrets (only this once). Copy the values from your `.env`:
    `DISCORD_TOKEN`, `GEMINI_API_KEY`, `DATABASE_URL` (the **pooled** Neon URL), `AI_MODEL`, `AI_FALLBACK_MODEL`.
-3. Add a card (Starter worker, $7/mo) → **Apply**.
-4. Watch the logs. Each deploy runs migrations (`drizzle-kit migrate`) before the new version starts. Expect:
-   - `[lease] another instance is running (omarchy); waiting…` while your laptop bot runs. **Stop the laptop bot (Ctrl+C)** and within ~5 seconds you'll see:
-   - `[lease] acquired (render:…)`, then `[bot] logged in as Zero Two#…` and `[guilds] synced N server(s)`.
+3. **Apply.** Each start runs migrations (`drizzle-kit migrate`), then the bot. Expect in the logs:
+   - `[health] listening on :10000 (/live, /health)`
+   - `[lease] acquired (render:…)`, then `[bot] logged in as Zero Two#…`, `[commands] registered 2 globally` and `[guilds] synced N server(s)`.
+   - If it says `another instance is running (…); waiting…`, something else with the same token holds the lease (your laptop, or the old worker). Stop that one and it takes over within ~5 seconds.
+4. **Keep her awake with UptimeRobot** (free plan):
+   - uptimerobot.com → **New monitor** → type **HTTP(s)**
+   - URL: `https://<your-service>.onrender.com/health` (the URL is at the top of the service page)
+   - Interval: **5 minutes** (Render sleeps after 15 minutes without requests)
+   - Alert contact: your email. You'll hear about it if she's down.
 
-Later changes: service → **Environment** (it redeploys). On every deploy Render keeps the old instance for ~60s; the lease makes the new one wait until the old one has disconnected, so she pauses for a few seconds but never replies twice.
+### Switching from the paid worker (if you created it before this change)
+
+Render can't change an existing worker into a web service, so:
+
+1. Render → the old **zero-two-bot** worker → Settings → **Delete Web Service / Delete Worker**. She goes offline for a few minutes.
+2. Blueprints → your blueprint → **Manual sync**. It creates the free web service and asks for the secrets again.
+3. Add the UptimeRobot monitor (step 4 above).
+
+### Limits of the free plan
+
+- **750 free hours per Render workspace per month.** One always-on service uses ~744 h in a 31-day month, so don't run any other free service in the same workspace. If the hours run out, Render suspends free services until the 1st.
+- If Render restarts the instance, she can be offline for up to ~6 minutes (the next ping plus about a minute to boot).
+- 0.1 CPU: fine for her, replies may be a touch slower.
+- To go always-on: switch to the Starter worker ($7/mo, see the comment at the top of `render.yaml`).
+
+Later changes: service → **Environment** (it redeploys). On every deploy Render keeps the old instance for ~60s; the lease makes the new one wait until the old one has disconnected, so she pauses for a few seconds but never replies twice. UptimeRobot may report that short pause as a blip.
 
 ## 2. Vercel (admin)
 
@@ -54,13 +81,15 @@ Notes:
 
 ## Updating
 
-`feature/*` → PR into `dev` → PR `dev` into `main` → both redeploy. Migrations run on Render's pre-deploy. They only ever add things, so the admin keeps working if Vercel finishes first.
+`feature/*` → PR into `dev` → PR `dev` into `main` → both redeploy. Migrations run when the bot starts on Render. They only ever add things, so the admin keeps working if Vercel finishes first.
 
 ## If something breaks
 
 | Symptom | Check |
 |---|---|
-| Bot never says `logged in` | Render logs. `waiting to take over…` means another instance (your laptop?) holds the lease; stop it. If it crashed, the lease frees itself after 45s. |
+| Bot never says `logged in` | Render logs. `waiting to take over…` means another instance (your laptop, an old worker) holds the lease; stop it. If it crashed, the lease frees itself after 45s. |
+| She goes offline for a while | UptimeRobot monitor paused, or the wrong URL? It must hit `/health` on the Render URL every 5 min. Check the free hours in Render → Billing. |
+| Render deploy fails with "no open ports" | The service isn't getting `PORT`. It must be a **web** service (not a worker) on this setup. |
 | She replies twice | Two different apps/tokens can't cause this; two processes with the *same* token can't both connect. Check nothing old (e.g. an earlier host) still runs v1 code without the lease. |
 | Admin shows "The admin is locked" | `ADMIN_PASSWORD` / `ADMIN_SESSION_SECRET` missing in Vercel (Production). |
 | Admin pages error | `DATABASE_URL` in Vercel; Vercel → Logs. |

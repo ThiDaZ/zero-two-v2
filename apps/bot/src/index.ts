@@ -1,4 +1,5 @@
-import { Client, Events, GatewayIntentBits, MessageFlags, Partials } from "discord.js";
+import { Client, Events, GatewayIntentBits, MessageFlags, Partials, Status } from "discord.js";
+import type { BotPhase } from "@zt/core";
 import { createProviderFromEnv } from "@zt/ai";
 import { pruneAiCalls, recordAiCall } from "@zt/core";
 import { getDb } from "@zt/db";
@@ -7,6 +8,7 @@ import { syncCommands } from "./commands/register";
 import { env } from "./env";
 import { registerGuildSync } from "./events/guilds";
 import { createMessageHandler } from "./events/messageCreate";
+import { startHealthServer } from "./health";
 import { acquireBotLease, type HeldLease } from "./lease";
 
 const client = new Client({
@@ -59,11 +61,22 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
 let stopping = false;
 let lease: HeldLease | null = null;
+let phase: BotPhase = "starting";
+const startedAt = Date.now();
+
+// Up first, so the host sees the port right away (Render web services need it). /live vs /health: see core/health.ts.
+const health = startHealthServer(() => {
+  const connected = client.isReady() && client.ws.status === Status.Ready;
+  const current: BotPhase = phase === "connecting" && connected ? "connected" : phase === "connecting" && client.isReady() ? "disconnected" : phase;
+  return { phase: current, pingMs: connected ? client.ws.ping : null, guilds: client.guilds.cache.size, startedAt };
+});
 
 /** Disconnect first, then hand the lease to the next instance right away. */
 async function shutdown(code: number): Promise<void> {
   if (stopping) return;
   stopping = true;
+  phase = "stopping";
+  health?.close();
   await client.destroy().catch(() => {});
   await lease?.release();
   process.exit(code);
@@ -78,5 +91,9 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 
 // Only one instance may be connected to Discord at a time (see lease.ts).
 // Exit code 1 if we lose it, so the host can restart us as a standby.
+phase = "standby";
 lease = await acquireBotLease({ token: env.token, onLost: () => void shutdown(1), isStopping: () => stopping });
-if (lease && !stopping) await client.login(env.token);
+if (lease && !stopping) {
+  phase = "connecting"; // reported as "connected" once the gateway is ready
+  await client.login(env.token);
+}

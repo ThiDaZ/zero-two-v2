@@ -1,24 +1,34 @@
-# Render Blueprint: the Discord bot as a background worker.
+# Render Blueprint: the Discord bot.
 # The admin runs on Vercel (see docs/DEPLOY.md); the database is Neon.
 #
-# Secrets use `sync: false`: Render asks for them once, when you create the
-# Blueprint. Change them later in the dashboard (service → Environment).
+# Free plan: a *web service*, because Render's free tier has no background workers.
+# Free web services sleep after 15 min without incoming requests, so an uptime monitor
+# (e.g. UptimeRobot, every 5 min) calls /health to keep her awake. Her outgoing
+# Discord connection doesn't count as traffic.
+#
+# To switch to the paid, always-on worker instead: type: worker, plan: starter, remove
+# healthCheckPath, and move the migration into preDeployCommand (paid plans only).
+#
+# Secrets use `sync: false`: Render asks for them once, when the service is created.
+# Change them later in the dashboard (service → Environment).
 services:
-  - type: worker
+  - type: web
     name: zero-two-bot
     runtime: node
     region: singapore # same region as the Neon database (ap-southeast-1)
-    plan: starter # 0.5 CPU / 512 MB; the bot uses ~125 MB
+    plan: free # 0.1 CPU / 512 MB; the bot uses ~125 MB
     branch: main
     autoDeploy: true
     # pnpm version comes from package.json "packageManager". Node comes from .node-version.
     # Installs only the bot and the workspace packages it uses.
     buildCommand: npx --yes pnpm@12.29.0 install --frozen-lockfile --filter "@zt/bot..."
-    # Runs before each deploy goes live. Migrations are additive, so the old instance keeps working meanwhile.
-    preDeployCommand: cd packages/db && ./node_modules/.bin/drizzle-kit migrate
-    startCommand: cd apps/bot && ./node_modules/.bin/tsx src/index.ts
-    # Render keeps the old instance for ~60s after the new one starts. The bot_lease row
-    # makes the new one wait until the old one has disconnected, so she never replies twice.
+    # The free plan has no pre-deploy step, so migrations run at startup. They're
+    # idempotent and only ever add things, so the old instance keeps working meanwhile.
+    startCommand: cd packages/db && ./node_modules/.bin/drizzle-kit migrate && cd ../../apps/bot && exec ./node_modules/.bin/tsx src/index.ts
+    # /live answers as soon as the process is up, even while it waits for the old instance
+    # to hand over the bot_lease. A deploy can then go live, Render stops the old instance,
+    # and the new one connects. She never replies twice.
+    healthCheckPath: /live
     envVars:
       - key: DISCORD_TOKEN
         sync: false

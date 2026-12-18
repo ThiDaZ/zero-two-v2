@@ -75,7 +75,7 @@ Prompt rules alone aren't enough for a small model, so the important ones are al
 Run `pnpm redteam` after changing the persona, prompt or model.
 
 ## Deploying
-Bot on **Render** (background worker, `render.yaml`), admin on **Vercel** (`apps/admin`), database on **Neon**, all in Singapore. Step-by-step: [docs/DEPLOY.md](docs/DEPLOY.md). Only one bot process can be connected at a time (a `bot_lease` row in the database), so deploys and a stray local `pnpm dev` never make her reply twice.
+Bot on **Render** (free web service, `render.yaml`, kept awake by an UptimeRobot ping to `/health`), admin on **Vercel** (`apps/admin`), database on **Neon**, all in Singapore. Step-by-step: [docs/DEPLOY.md](docs/DEPLOY.md). Only one bot process can be connected at a time (a `bot_lease` row in the database), so deploys and a stray local `pnpm dev` never make her reply twice.
 
 ## Contributing workflow
 - Branches: `feature/*`, `fix/*`, `docs/*`, `chore/*` from `dev` → PR into `dev` → PR `dev` → `main`. Never commit to `main` directly.
