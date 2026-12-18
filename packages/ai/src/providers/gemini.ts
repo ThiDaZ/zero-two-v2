@@ -19,6 +19,8 @@ export interface GeminiOptions {
   cooldownMs?: number;
   /** Called after every request (usage logging). Errors thrown here are ignored. */
   onCall?: OnAiCall;
+  /** Sampling temperature (default 0.9 for lively chat; use ~0 for judging/grading). */
+  temperature?: number;
 }
 
 /** "503", "429", "timeout", "empty"… from an SDK error, for usage stats. */
@@ -134,7 +136,7 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
       model,
       contents: prompt,
       config: {
-        temperature: 0.9,
+        temperature: opts.temperature ?? 0.9,
         topP: 0.95,
         // Thinking tokens count against this limit; keep headroom so the answer isn't cut off.
         maxOutputTokens: 1024,

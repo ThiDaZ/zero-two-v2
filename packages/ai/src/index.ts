@@ -10,6 +10,7 @@ export { parseModelOutput, DISCORD_REPLY_MAX, type ParsedReply } from "./parse";
 export { CHARACTER_NAME } from "./persona/zero-two";
 export { ZERO_TWO_LORE, type LoreSeed } from "./lore/zero-two";
 export type { AiCallRecord, OnAiCall, TextProvider } from "./providers/types";
+export { createGeminiProvider } from "./providers/gemini";
 
 /** Free-tier models that were up when Gemma was overloaded (checked Dec 2026). */
 const DEFAULT_FALLBACKS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemma-4-31b-it"];
