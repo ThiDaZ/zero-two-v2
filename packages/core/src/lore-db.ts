@@ -10,9 +10,10 @@ let cache: { at: number; rows: Matchable[] } | null = null;
 export async function getLoreForPrompt(
   db: Db,
   input: { message: string; history?: string[] },
-  now = Date.now(),
+  opts: { now?: number; fresh?: boolean } = {},
 ): Promise<LoreContext> {
-  if (!cache || now - cache.at > CACHE_MS) {
+  const now = opts.now ?? Date.now();
+  if (opts.fresh || !cache || now - cache.at > CACHE_MS) {
     const rows = await db
       .select({
         title: loreEntries.title,

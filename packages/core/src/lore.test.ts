@@ -118,11 +118,11 @@ describe("lore DB", () => {
   it("serves the bot from a cache that admin writes invalidate", async () => {
     clearLoreCache();
     const t0 = 1_000_000;
-    expect((await getLoreForPrompt(db, { message: "hiro?" }, t0)).matched.map((m) => m.title)).toEqual(["Hiro"]);
+    expect((await getLoreForPrompt(db, { message: "hiro?" }, { now: t0 })).matched.map((m) => m.title)).toEqual(["Hiro"]);
     const [hiro] = await db.select().from(loreEntries).where(eq(loreEntries.title, "Hiro"));
     await setLoreEnabled(db, hiro!.id, false); // clears the cache
-    expect((await getLoreForPrompt(db, { message: "hiro?" }, t0 + 1)).matched).toEqual([]);
-    expect((await getLoreForPrompt(db, { message: "hi" }, t0 + 1)).core.map((c) => c.title)).toEqual(["World"]);
+    expect((await getLoreForPrompt(db, { message: "hiro?" }, { now: t0 + 1 })).matched).toEqual([]);
+    expect((await getLoreForPrompt(db, { message: "hi" }, { now: t0 + 1 })).core.map((c) => c.title)).toEqual(["World"]);
   });
 
   it("clears a stale embedding when content is edited, and deletes", async () => {
