@@ -6,3 +6,4 @@ export * from "./lore-db";
 export * from "./usage";
 export * from "./reply-rules";
 export * from "./guilds";
+export * from "./lease";
