@@ -1,0 +1,327 @@
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 13.5px;
+  color: var(--zt-muted);
+}
+
+.back:hover {
+  color: var(--zt-text);
+}
+
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.meta {
+  font-size: 13px;
+  color: var(--zt-muted);
+}
+
+.meta code {
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--zt-code);
+}
+
+/* ── Stats ─────────────────────────────────── */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0 0 24px;
+  background: var(--zt-border);
+  border: 1px solid var(--zt-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.stats > div {
+  min-width: 0;
+  padding: 14px 20px;
+  background: var(--zt-surface);
+}
+
+.stats dt {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  color: var(--zt-muted);
+}
+
+.stats dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Layout ────────────────────────────────── */
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.main,
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.unsaved {
+  font-size: 12.5px;
+  color: var(--zt-warning);
+}
+
+/* ── Mode picker ───────────────────────────── */
+/* Two-class selectors so these beat AntD's injected .ant-radio-wrapper styles. */
+.modesWrap {
+  margin-bottom: 24px;
+}
+
+.modes.modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.modes .mode {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--zt-border);
+  border-radius: 10px;
+  background: var(--zt-surface);
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.modes .mode::after {
+  display: none; /* AntD's zero-width spacer */
+}
+
+.modes .mode:hover {
+  border-color: color-mix(in srgb, var(--zt-accent) 40%, var(--zt-border));
+}
+
+.modes .modeOn,
+.modes .modeOn:hover {
+  border-color: var(--zt-accent);
+  background: var(--zt-accent-soft);
+}
+
+/* Dot lines up with the title's first line. */
+.modes .mode > :global(.ant-radio) {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 3px;
+}
+
+.modes .mode > :global(.ant-radio-label) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+}
+
+.modeLabel {
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--zt-text);
+}
+
+.modeDesc {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--zt-muted);
+  text-wrap: pretty;
+}
+
+/* ── Fields ────────────────────────────────── */
+.field {
+  margin-bottom: 20px;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  font-weight: 500;
+  line-height: 22px;
+  color: var(--zt-text);
+}
+
+.hint {
+  margin-left: 6px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--zt-muted);
+}
+
+.help {
+  display: block;
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--zt-muted);
+}
+
+.dim {
+  opacity: 0.6;
+}
+
+.row2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  gap: 32px;
+  align-items: start;
+  padding-top: 20px;
+  border-top: 1px solid var(--zt-divider);
+}
+
+.switchRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.switchRow :global(.ant-switch) {
+  flex: none;
+  margin-top: 4px;
+}
+
+.switchRow .label {
+  margin-bottom: 0;
+}
+
+.switchRow .help {
+  margin-top: 2px;
+}
+
+.cooldown .help {
+  white-space: nowrap;
+}
+
+/* ── Side ──────────────────────────────────── */
+.tester {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.testerIntro {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--zt-muted);
+}
+
+.yes,
+.no {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.yes {
+  color: var(--zt-positive);
+  background: color-mix(in srgb, var(--zt-positive) 10%, transparent);
+}
+
+.no {
+  color: var(--zt-muted);
+  background: var(--zt-code);
+}
+
+.members {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 420px;
+  overflow: auto;
+}
+
+.members li + li {
+  border-top: 1px solid var(--zt-divider);
+}
+
+.member {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 20px;
+  color: var(--zt-text);
+}
+
+.member:hover {
+  background: var(--zt-hover);
+}
+
+.memberName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.seen {
+  font-size: 12.5px;
+  color: var(--zt-muted);
+  white-space: nowrap;
+}
+
+.empty {
+  margin: 0;
+  padding: 16px 20px;
+  color: var(--zt-muted);
+}
+
+@media (max-width: 1100px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .modes.modes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .row2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .member {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 10px 16px;
+  }
+  .seen {
+    display: none;
+  }
+}

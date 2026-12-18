@@ -63,6 +63,8 @@
 }
 
 .sectionTitle {
+  display: flex;
+  align-items: center;
   margin: 0;
   font-size: 15px;
   font-weight: 600;

@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChartOutlined, BookOutlined, DesktopOutlined, HeartOutlined, LogoutOutlined, MoonOutlined, SunOutlined, TeamOutlined } from "@ant-design/icons";
+import { BarChartOutlined, BookOutlined, ClusterOutlined, DesktopOutlined, HeartOutlined, LogoutOutlined, MoonOutlined, SunOutlined, TeamOutlined } from "@ant-design/icons";
 import { Tooltip } from "antd";
 import Image from "next/image";
 import Link from "next/link";
@@ -12,6 +12,7 @@ import { useTheme } from "./ThemeProvider";
 
 const NAV = [
   { href: "/users", icon: <TeamOutlined />, label: "Members" },
+  { href: "/servers", icon: <ClusterOutlined />, label: "Servers" },
   { href: "/lore", icon: <BookOutlined />, label: "Lore" },
   { href: "/persona", icon: <HeartOutlined />, label: "Persona" },
   { href: "/usage", icon: <BarChartOutlined />, label: "Usage" },

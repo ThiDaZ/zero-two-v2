@@ -1,0 +1,35 @@
+.tip {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--zt-faint);
+  font-size: 13px;
+  line-height: 1;
+  vertical-align: -2px;
+  cursor: help;
+  transition: color 120ms ease;
+}
+
+/* 32px hit area without changing the layout. */
+.tip::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
+.tip:hover,
+.tip:focus-visible {
+  color: var(--zt-accent-strong);
+}
+
+.tip:focus-visible {
+  outline: 2px solid var(--zt-accent);
+  outline-offset: 2px;
+}

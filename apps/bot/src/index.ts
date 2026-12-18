@@ -4,6 +4,7 @@ import { pruneAiCalls, recordAiCall } from "@zt/core";
 import { getDb } from "@zt/db";
 import { commandMap } from "./commands/index";
 import { env } from "./env";
+import { registerGuildSync } from "./events/guilds";
 import { createMessageHandler } from "./events/messageCreate";
 
 const client = new Client({
@@ -36,6 +37,7 @@ client.once(Events.ClientReady, (c) => {
   setInterval(prune, DAY_MS).unref();
 });
 
+registerGuildSync(client);
 client.on(Events.MessageCreate, createMessageHandler(client, provider));
 
 client.on(Events.InteractionCreate, async (interaction) => {
