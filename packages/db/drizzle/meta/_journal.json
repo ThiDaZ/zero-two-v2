@@ -29,6 +29,34 @@
       "when": 1797501302630,
       "tag": "0003_impressions_and_mentions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797573776281,
+      "tag": "0004_lorebook",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797575924042,
+      "tag": "0005_ai_calls",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797578198036,
+      "tag": "0006_ai_call_details",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797578468028,
+      "tag": "0007_ai_call_gave_up",
+      "breakpoints": true
     }
   ]
 }

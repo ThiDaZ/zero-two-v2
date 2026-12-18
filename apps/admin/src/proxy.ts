@@ -17,6 +17,10 @@ export function proxy(request: NextRequest) {
   }
   if (signedIn) return NextResponse.next();
 
+  // APIs (e.g. the usage SSE stream) get a plain 401: a redirect to the HTML login
+  // page would just look like a broken stream to EventSource/fetch.
+  if (pathname.startsWith("/api/")) return new NextResponse("Authentication required", { status: 401 });
+
   if (request.method === "GET" || request.method === "HEAD") {
     const login = new URL("/login", request.url);
     if (pathname !== "/") login.searchParams.set("next", `${pathname}${search}`);

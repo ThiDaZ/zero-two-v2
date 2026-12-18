@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { GoogleGenAI, ThinkingLevel, type GenerateContentResponse } from "@google/genai";
-import type { TextProvider } from "./types";
+import type { AiCallRecord, OnAiCall, TextProvider } from "./types";
 
 /** Busy / rate-limited / slow: worth trying the fallback model. */
 const RETRYABLE = /\b(429|500|503|504)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|DEADLINE|timed? ?out|abort|Empty response/i;
@@ -16,6 +17,67 @@ export interface GeminiOptions {
   retryDelayMs?: number;
   /** How long to skip a model after it was busy (ms). */
   cooldownMs?: number;
+  /** Called after every request (usage logging). Errors thrown here are ignored. */
+  onCall?: OnAiCall;
+  /** Sampling temperature (default 0.9 for lively chat; use ~0 for judging/grading). */
+  temperature?: number;
+}
+
+/** "503", "429", "timeout", "empty"… from an SDK error, for usage stats. */
+export function errorCode(err: unknown): string {
+  const s = String(err);
+  const http = s.match(/\b(400|401|403|404|429|500|503|504)\b/)?.[1];
+  if (http) return http;
+  if (/abort|timed? ?out|DEADLINE/i.test(s)) return "timeout";
+  if (/Empty response/i.test(s)) return "empty";
+  return "error";
+}
+
+const MAX_ERROR_MESSAGE = 300;
+
+/**
+ * Human-readable error for the admin's error log. Prefers the API's own
+ * `error.message`; strips anything that looks like an API key. Our SDK errors
+ * never include the prompt, so no user text ends up here.
+ */
+export function errorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  let msg = raw;
+  const json = raw.indexOf("{");
+  if (json >= 0) {
+    try {
+      const e = (JSON.parse(raw.slice(json)) as { error?: { code?: number; message?: string; status?: string } }).error;
+      if (e?.message) msg = [e.status, e.message].filter(Boolean).join(": ");
+      else if (e?.status || e?.code) msg = [e.code, e.status].filter(Boolean).join(" ");
+    } catch {
+      /* not JSON: keep the raw text */
+    }
+  }
+  msg = msg
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[key]")
+    .replace(/([?&](?:key|api_key|apiKey)=)[^&\s"]+/gi, "$1[key]")
+    .replace(/\s+/g, " ")
+    .trim();
+  return msg.length > MAX_ERROR_MESSAGE ? `${msg.slice(0, MAX_ERROR_MESSAGE - 1)}…` : msg;
+}
+
+/** A failed request plus its usage record; tryChain adds `gaveUp` and reports it. */
+class CallFailure extends Error {
+  constructor(
+    readonly cause: unknown,
+    readonly record: Omit<AiCallRecord, "gaveUp">,
+  ) {
+    super(String(cause));
+  }
+}
+
+/** Token counts from a response; thinking tokens are billed as output. */
+export function usageOf(res: GenerateContentResponse): { inputTokens: number; outputTokens: number } {
+  const u = res.usageMetadata;
+  return {
+    inputTokens: u?.promptTokenCount ?? 0,
+    outputTokens: (u?.candidatesTokenCount ?? 0) + (u?.thoughtsTokenCount ?? 0),
+  };
 }
 
 /** Join only the answer parts; Gemma 4 / Gemini 3 can also return "thought" parts. */
@@ -32,12 +94,49 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
   const client = new GoogleGenAI({ apiKey: opts.apiKey });
   const timeoutMs = opts.timeoutMs ?? 20_000;
 
-  async function call(model: string, prompt: string, timeout: number): Promise<string> {
+  const report = (rec: AiCallRecord) => {
+    try {
+      opts.onCall?.(rec);
+    } catch {
+      /* logging must never break a reply */
+    }
+  };
+
+  /** One request, reported to onCall either way. */
+  async function call(model: string, prompt: string, timeout: number, requestId: string): Promise<string> {
+    const started = Date.now();
+    const fallback = model !== opts.model;
+    let usage = { inputTokens: 0, outputTokens: 0 };
+    try {
+      const text = await request(model, prompt, timeout, (u) => (usage = u));
+      report({ model, ok: true, fallback, ...usage, latencyMs: Date.now() - started, error: null, errorMessage: null, requestId, gaveUp: false });
+      return text;
+    } catch (err) {
+      // Reported by tryChain, which knows whether another attempt follows.
+      throw new CallFailure(err, {
+        model,
+        ok: false,
+        fallback,
+        ...usage,
+        latencyMs: Date.now() - started,
+        error: errorCode(err),
+        errorMessage: errorMessage(err),
+        requestId,
+      });
+    }
+  }
+
+  async function request(
+    model: string,
+    prompt: string,
+    timeout: number,
+    onUsage: (u: { inputTokens: number; outputTokens: number }) => void,
+  ): Promise<string> {
     const res = await client.models.generateContent({
       model,
       contents: prompt,
       config: {
-        temperature: 0.9,
+        temperature: opts.temperature ?? 0.9,
         topP: 0.95,
         // Thinking tokens count against this limit; keep headroom so the answer isn't cut off.
         maxOutputTokens: 1024,
@@ -46,6 +145,7 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
         httpOptions: { timeout },
       },
     });
+    onUsage(usageOf(res)); // empty answers still used (and bill) tokens
     const text = answerText(res);
     if (!text) throw new Error(`Empty response from ${model} (finish: ${res.candidates?.[0]?.finishReason ?? "unknown"})`);
     return text;
@@ -62,16 +162,22 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
     return free.length ? free : models; // all cooling down → try them anyway
   };
 
-  /** Try each model once; skip to the next only on busy/slow/empty errors. */
-  async function tryChain(models: string[], prompt: string, firstTimeout: number): Promise<string> {
+  /**
+   * Try each model once; skip to the next only on busy/slow/empty errors.
+   * `lastPass`: no retry round follows, so failing the last model means giving up.
+   */
+  async function tryChain(models: string[], prompt: string, firstTimeout: number, requestId: string, lastPass: boolean): Promise<string> {
     let lastErr: unknown;
     for (const [i, model] of models.entries()) {
       try {
-        const text = await call(model, prompt, model === opts.model ? firstTimeout : 30_000);
+        const text = await call(model, prompt, model === opts.model ? firstTimeout : 30_000, requestId);
         busyUntil.delete(model);
         return text;
-      } catch (err) {
-        if (!RETRYABLE.test(String(err))) throw err;
+      } catch (failure) {
+        const { cause: err, record } = failure as CallFailure;
+        const retryable = RETRYABLE.test(String(err));
+        report({ ...record, gaveUp: !retryable || (!models[i + 1] && lastPass) });
+        if (!retryable) throw err;
         lastErr = err;
         busyUntil.set(model, Date.now() + cooldownMs);
         const next = models[i + 1];
@@ -84,14 +190,15 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
   return {
     name: [opts.model, ...fallbacks].map((m, i) => (i ? m : `gemini:${m}`)).join(" → "),
     async generate(prompt) {
+      const requestId = randomUUID().slice(0, 8);
       try {
-        return await tryChain(available([opts.model, ...fallbacks]), prompt, timeoutMs);
+        return await tryChain(available([opts.model, ...fallbacks]), prompt, timeoutMs, requestId, fallbacks.length === 0);
       } catch (err) {
         // Everything was busy at once: wait a moment and give the fallbacks one more go.
         if (!fallbacks.length || !RETRYABLE.test(String(err))) throw err;
         await new Promise((r) => setTimeout(r, retryDelayMs));
         console.warn("[ai] all models busy, retrying fallbacks once");
-        return tryChain(fallbacks, prompt, 30_000);
+        return tryChain(fallbacks, prompt, 30_000, requestId, true);
       }
     },
   };
