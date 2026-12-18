@@ -7,16 +7,19 @@ import { env } from "../env";
 const CHAT_TYPES = new Set([ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum, ChannelType.GuildVoice]);
 
 function channelsOf(guild: Guild): GuildChannel[] {
+  const pos = (c: { rawPosition?: number }) => c.rawPosition ?? 0;
   return [...guild.channels.cache.values()]
     .filter((c): c is GuildBasedChannel & { name: string } => CHAT_TYPES.has(c.type) && c.viewable)
-    .map((c) => ({
-      id: c.id,
-      name: c.name,
-      category: c.parent?.name ?? null,
-      // Category order first, then channel order inside it.
-      position: (c.parent?.rawPosition ?? -1) * 1000 + ("rawPosition" in c ? c.rawPosition : 0),
-    }))
-    .sort((a, b) => a.position - b.position);
+    .sort(
+      (a, b) =>
+        // Discord's order: by category (uncategorised first), text before voice, then position.
+        (a.parent ? pos(a.parent) : -1) - (b.parent ? pos(b.parent) : -1) ||
+        (a.parentId ?? "").localeCompare(b.parentId ?? "") || // categories can share a position
+        Number(a.type === ChannelType.GuildVoice) - Number(b.type === ChannelType.GuildVoice) ||
+        pos(a as { rawPosition?: number }) - pos(b as { rawPosition?: number }) ||
+        a.id.localeCompare(b.id),
+    )
+    .map((c, i) => ({ id: c.id, name: c.name, category: c.parent?.name ?? null, position: i }));
 }
 
 export function guildInfo(guild: Guild): GuildInfo {
