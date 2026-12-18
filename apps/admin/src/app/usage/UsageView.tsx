@@ -1,8 +1,12 @@
 "use client";
 
 import { Alert, Table, Tooltip, type TableColumnsType } from "antd";
-import type { UsageModel, UsageSummary } from "@zt/core";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import type { RecentAiCall, UsageModel, UsageSnapshot, UsageSummary } from "@zt/core";
 import { PageHeader, Section } from "@/components/Page";
+import { timeAgo } from "@/lib/format";
+import { useLiveUsage, type LiveStatus } from "./useLiveUsage";
 import styles from "./UsageView.module.css";
 
 const PRICING_URL = "https://ai.google.dev/gemini-api/docs/pricing";
@@ -35,8 +39,9 @@ const shortDay = (iso: string) => {
   return new Date(Date.UTC(y!, m! - 1, d!)).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 };
 
-export function UsageView({ summary, error, pricesChecked }: { summary: UsageSummary | null; error: string | null; pricesChecked: string }) {
-  if (!summary) {
+export function UsageView({ initial, error, pricesChecked }: { initial: UsageSnapshot | null; error: string | null; pricesChecked: string }) {
+  const { snapshot, status } = useLiveUsage(initial);
+  if (!snapshot) {
     return (
       <>
         <PageHeader title="Usage" />
@@ -44,6 +49,7 @@ export function UsageView({ summary, error, pricesChecked }: { summary: UsageSum
       </>
     );
   }
+  const { summary, recent } = snapshot;
   const { totals, days, models, errors } = summary;
   const last7 = days.slice(-7);
   const monthly = (last7.reduce((n, d) => n + d.cost, 0) / last7.length) * 30;
@@ -54,22 +60,31 @@ export function UsageView({ summary, error, pricesChecked }: { summary: UsageSum
       <PageHeader
         title="Usage"
         description={`Model calls over the last 30 days, by day in ${summary.timeZone}. Costs are estimates at paid-tier prices; on the free tier you pay nothing.`}
+        actions={<LiveBadge status={status} at={snapshot.at} />}
       />
 
       <dl className={styles.stats}>
         <div>
           <dt>Replies today</dt>
-          <dd className={styles.big}>{int.format(totals.repliesToday)}</dd>
+          <dd className={styles.big}>
+            <Flash value={totals.repliesToday}>{int.format(totals.repliesToday)}</Flash>
+          </dd>
         </div>
         <div>
           <dt>Replies, 30 days</dt>
-          <dd className={styles.big}>{int.format(totals.replies)}</dd>
+          <dd className={styles.big}>
+            <Flash value={totals.replies}>{int.format(totals.replies)}</Flash>
+          </dd>
           <dd className={styles.sub}>{int.format(totals.replies7d)} in the last 7</dd>
         </div>
         <div>
           <dt>Est. cost, 30 days</dt>
-          <dd className={styles.big}>{usd(totals.cost)}</dd>
-          <dd className={styles.sub}>≈ {usd(monthly)}/mo at this pace</dd>
+          <dd className={styles.big}>
+            <Flash value={totals.cost}>{usd(totals.cost)}</Flash>
+          </dd>
+          <dd className={styles.sub} title="Average daily cost of the last 7 days × 30">
+            ≈ {usd(monthly)} / month
+          </dd>
         </div>
         <div>
           <dt>
@@ -77,11 +92,15 @@ export function UsageView({ summary, error, pricesChecked }: { summary: UsageSum
               <span className={styles.hint}>Fallback share</span>
             </Tooltip>
           </dt>
-          <dd className={styles.big}>{pct(totals.fallbackShare)}</dd>
+          <dd className={styles.big}>
+            <Flash value={pct(totals.fallbackShare)}>{pct(totals.fallbackShare)}</Flash>
+          </dd>
         </div>
         <div>
           <dt>Failed calls</dt>
-          <dd className={`${styles.big} ${totals.failed ? styles.warn : ""}`}>{int.format(totals.failed)}</dd>
+          <dd className={`${styles.big} ${totals.failed ? styles.warn : ""}`}>
+            <Flash value={totals.failed}>{int.format(totals.failed)}</Flash>
+          </dd>
           <dd className={styles.sub}>retried on the next model</dd>
         </div>
         <div>
@@ -129,6 +148,12 @@ export function UsageView({ summary, error, pricesChecked }: { summary: UsageSum
           ) : (
             <p className={styles.empty}>None in the last 30 days.</p>
           )}
+        </Section>
+      </div>
+
+      <div className={styles.spaced}>
+        <Section title="Latest calls" extra={status === "live" ? <span className={styles.liveHint}>New calls appear as they happen</span> : undefined} flush>
+          <RecentCalls calls={recent} />
         </Section>
       </div>
 
@@ -250,5 +275,87 @@ function ModelTable({ models }: { models: UsageModel[] }) {
       scroll={{ x: 560 }}
       locale={{ emptyText: "No calls yet." }}
     />
+  );
+}
+
+const STATUS_TEXT: Record<LiveStatus, string> = {
+  connecting: "Connecting…",
+  live: "Live",
+  reconnecting: "Reconnecting…",
+  paused: "Paused",
+  offline: "Offline",
+};
+
+/** "● Live · updated 12s ago". Paused while the tab is hidden; offline = session expired. */
+function LiveBadge({ status, at }: { status: LiveStatus; at: string }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 10_000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <span className={styles.live} data-status={status} role="status" aria-live="polite">
+      <i className={styles.liveDot} aria-hidden />
+      <span className={styles.liveText}>{STATUS_TEXT[status]}</span>
+      {status === "offline" ? (
+        <Link href="/login?next=%2Fusage" className={styles.liveLink}>
+          Log in again
+        </Link>
+      ) : (
+        <span className={styles.liveMeta} suppressHydrationWarning>
+          updated {timeAgo(at)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Briefly highlights its content when `value` changes (not on first render). */
+function Flash({ value, children }: { value: unknown; children: React.ReactNode }) {
+  const prev = useRef(value);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (Object.is(prev.current, value)) return;
+    prev.current = value;
+    setOn(false);
+    const start = requestAnimationFrame(() => setOn(true)); // restart the animation
+    const stop = setTimeout(() => setOn(false), 1400);
+    return () => {
+      cancelAnimationFrame(start);
+      clearTimeout(stop);
+    };
+  }, [value]);
+  return <span className={on ? styles.flash : undefined}>{children}</span>;
+}
+
+const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+function RecentCalls({ calls }: { calls: RecentAiCall[] }) {
+  // Rows newer than what was on screen first get a short highlight.
+  const seen = useRef<number>(calls[0]?.id ?? 0);
+  const newest = calls[0]?.id ?? 0;
+  const before = seen.current;
+  useEffect(() => {
+    seen.current = Math.max(seen.current, newest);
+  }, [newest]);
+
+  if (!calls.length) return <p className={`${styles.empty} ${styles.padded}`}>No calls yet.</p>;
+  return (
+    <ul className={styles.recent}>
+      {calls.map((c) => (
+        <li key={c.id} className={c.id > before ? styles.fresh : undefined}>
+          <span className={`${styles.num} ${styles.muted}`} suppressHydrationWarning>
+            {clock.format(new Date(c.createdAt))}
+          </span>
+          <span className={styles.model}>
+            <code>{c.model}</code>
+            {c.fallback && c.ok && <span className={styles.tagFallback}>fallback</span>}
+          </span>
+          <span className={c.ok ? styles.okText : styles.warn}>{c.ok ? "Replied" : (ERROR_LABEL[c.error ?? ""] ?? c.error ?? "Failed")}</span>
+          <span className={`${styles.num} ${styles.right}`}>{c.ok ? `${int.format(c.inputTokens + c.outputTokens)} tok` : "–"}</span>
+          <span className={`${styles.num} ${styles.right} ${styles.muted}`}>{seconds(c.latencyMs)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }

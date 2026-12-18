@@ -1,4 +1,4 @@
-import { aiCalls, sql, type Db, type NewAiCall } from "@zt/db";
+import { aiCalls, desc, sql, type Db, type NewAiCall } from "@zt/db";
 
 /**
  * Paid-tier prices in USD per 1M tokens, from https://ai.google.dev/gemini-api/docs/pricing
@@ -205,4 +205,59 @@ export async function getUsageSummary(db: Db, opts: { days?: number; timeZone?: 
     errors,
     { days, timeZone, now },
   );
+}
+
+/**
+ * Change marker for live updates: the newest row id plus the row count (count also
+ * changes when old rows are pruned). One index-only query, cheap to poll.
+ */
+export async function getUsageCursor(db: Db): Promise<string> {
+  const [row] = await db.select({ max: sql<number>`coalesce(max(${aiCalls.id}), 0)::int`, n: sql<number>`count(*)::int` }).from(aiCalls);
+  return `${row?.max ?? 0}:${row?.n ?? 0}`;
+}
+
+export interface RecentAiCall {
+  id: number;
+  model: string;
+  ok: boolean;
+  fallback: boolean;
+  inputTokens: number;
+  outputTokens: number;
+  latencyMs: number;
+  error: string | null;
+  /** ISO string (safe to send over JSON / SSE). */
+  createdAt: string;
+}
+
+/** Newest calls first, for the "Latest calls" feed. */
+export async function getRecentAiCalls(db: Db, limit = 8): Promise<RecentAiCall[]> {
+  const rows = await db
+    .select({
+      id: aiCalls.id,
+      model: aiCalls.model,
+      ok: aiCalls.ok,
+      fallback: aiCalls.fallback,
+      inputTokens: aiCalls.inputTokens,
+      outputTokens: aiCalls.outputTokens,
+      latencyMs: aiCalls.latencyMs,
+      error: aiCalls.error,
+      createdAt: aiCalls.createdAt,
+    })
+    .from(aiCalls)
+    .orderBy(desc(aiCalls.id))
+    .limit(Math.min(Math.max(limit, 1), 50));
+  return rows.map((r) => ({ ...r, createdAt: new Date(r.createdAt).toISOString() }));
+}
+
+/** Everything the Usage page shows, in one serialisable object (page render + SSE). */
+export interface UsageSnapshot {
+  summary: UsageSummary;
+  recent: RecentAiCall[];
+  /** ISO time the snapshot was built. */
+  at: string;
+}
+
+export async function getUsageSnapshot(db: Db, opts: { timeZone?: string; days?: number } = {}): Promise<UsageSnapshot> {
+  const [summary, recent] = await Promise.all([getUsageSummary(db, opts), getRecentAiCalls(db)]);
+  return { summary, recent, at: new Date().toISOString() };
 }
