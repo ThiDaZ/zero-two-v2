@@ -1,6 +1,6 @@
 import type { Client, Message } from "discord.js";
 import { generateReply, type TextProvider } from "@zt/ai";
-import { applyDelta, getAwayNews, getChatContext, getMentionedPeople, recordExchange } from "@zt/core";
+import { applyDelta, getAwayNews, getChatContext, getLoreForPrompt, getMentionedPeople, recordExchange, type LoreContext } from "@zt/core";
 import { getDb } from "@zt/db";
 import { env, USER_COOLDOWN_MS } from "../env";
 
@@ -81,8 +81,8 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
       });
 
       // Other members of THIS server the message talks about (@mentions or names),
-      // and anyone who asked about the speaker while they were away.
-      const [others, awayNews] = await Promise.all([
+      // anyone who asked about the speaker while they were away, and matching lore.
+      const [others, awayNews, lore] = await Promise.all([
         getMentionedPeople(db, {
           guildId: message.guildId,
           askerId: userId,
@@ -91,6 +91,7 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
           mentionedIds: [...message.mentions.users.keys()].filter((id) => id !== client.user?.id && id !== userId),
         }),
         getAwayNews(db, { guildId: message.guildId, userId, listenerScore: context.user.affection }),
+        loadLore(db, text, context.history.map((m) => m.content)),
       ]);
 
       const result = await generateReply({
@@ -101,6 +102,7 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
         others,
         awayNews,
         inServer: !!message.guildId,
+        lore,
       });
 
       // Preview the stage change (pure) so we can send first and only save what the user actually saw.
@@ -133,4 +135,14 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
       inFlight.delete(userId);
     }
   };
+}
+
+/** Lore is a bonus: if it can't load (e.g. migration not applied yet), reply without it. */
+async function loadLore(db: ReturnType<typeof getDb>, message: string, history: string[]): Promise<LoreContext | undefined> {
+  try {
+    return await getLoreForPrompt(db, { message, history });
+  } catch (err) {
+    console.warn("[lore] skipped:", err instanceof Error ? err.message : err);
+    return undefined;
+  }
 }

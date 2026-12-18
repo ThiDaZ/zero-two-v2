@@ -1,5 +1,5 @@
 import { listEnv, optionalEnv, requireEnv } from "@zt/config";
-import { stageFor, type AwayNews, type ChatContext, type PeopleContext } from "@zt/core";
+import { stageFor, type AwayNews, type ChatContext, type LoreContext, type PeopleContext } from "@zt/core";
 import { buildPrompt } from "./prompt";
 import { parseModelOutput, type ParsedReply } from "./parse";
 import { createGeminiProvider } from "./providers/gemini";
@@ -8,6 +8,7 @@ import type { TextProvider } from "./providers/types";
 export { buildPrompt } from "./prompt";
 export { parseModelOutput, DISCORD_REPLY_MAX, type ParsedReply } from "./parse";
 export { CHARACTER_NAME } from "./persona/zero-two";
+export { ZERO_TWO_LORE, type LoreSeed } from "./lore/zero-two";
 export type { TextProvider } from "./providers/types";
 
 /** Free-tier models that were up when Gemma was overloaded (checked Dec 2026). */
@@ -37,6 +38,8 @@ export interface GenerateReplyInput {
   awayNews?: AwayNews;
   /** Whether the message came from a server (false = DM). */
   inServer: boolean;
+  /** Lorebook entries for this message. */
+  lore?: LoreContext;
 }
 
 export async function generateReply(input: GenerateReplyInput): Promise<ParsedReply> {
@@ -52,6 +55,7 @@ export async function generateReply(input: GenerateReplyInput): Promise<ParsedRe
     others: input.others,
     awayNews: input.awayNews,
     inServer: input.inServer,
+    lore: input.lore,
   });
   const raw = await input.provider.generate(prompt);
   return parseModelOutput(raw);

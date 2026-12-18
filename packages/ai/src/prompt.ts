@@ -1,4 +1,4 @@
-import type { AwayNews, ChatContext, PeopleContext, Stage } from "@zt/core";
+import type { AwayNews, ChatContext, LoreContext, PeopleContext, Stage } from "@zt/core";
 import { MAX_DELTA_PER_MESSAGE } from "@zt/core";
 import { CHARACTER_NAME, EXAMPLES, PERSONA, RULES } from "./persona/zero-two";
 
@@ -17,6 +17,8 @@ export interface PromptInput {
   awayNews?: AwayNews;
   /** False in DMs: she must not talk about anyone else there. */
   inServer?: boolean;
+  /** Darling in the FranXX lore picked for this message (core + keyword matches). */
+  lore?: LoreContext;
 }
 
 /** Strip characters that could fake our transcript/section markers. */
@@ -58,6 +60,26 @@ function othersSection(input: PromptInput, speaker: string): string {
   return `${header}\n${known}${privacy}\nIf they ask about anyone not listed here, you don't know them (say so in character). Don't confuse ${speaker} with anyone listed.`;
 }
 
+/** Her own world, from the lorebook. Spoiler entries are marked so she holds them back. */
+function loreSection(input: PromptInput): string | null {
+  const core = input.lore?.core ?? [];
+  const matched = input.lore?.matched ?? [];
+  if (!core.length && !matched.length) return null;
+  const item = (l: { title: string; content: string; spoiler: boolean }) =>
+    `- ${l.spoiler ? "[LATE-STORY SPOILER] " : ""}${sanitize(l.title, 80)}: ${sanitize(l.content, 1200)}`;
+  const parts = [...core.map((c) => sanitize(c.content, 1200))];
+  if (matched.length) parts.push(`Relevant to this conversation:\n${matched.map(item).join("\n")}`);
+  const hasSpoiler = matched.some((m) => m.spoiler);
+  return `=== WHAT YOU KNOW (your world and your memories) ===
+${parts.join("\n\n")}
+Use this only when it fits the conversation; never recite it like a wiki, and keep your short Discord style. It's your own life: talk about it with feelings and opinions. Don't invent story events that aren't here.${
+    hasSpoiler
+      ? `
+[LATE-STORY SPOILER] items are things the story reveals near the end. Never bring them up yourself. If they clearly ask about one (e.g. how the story ends, VIRM, your origin), put the actual answer in this same reply: one playful line like "you really want spoilers? fine~", then tell them what happened, briefly and in character. Don't promise to tell and then stop. If they didn't clearly ask, don't mention it.`
+      : ""
+  }`;
+}
+
 /** "While you were away, X asked about you." Only built for trusted listeners in a server. */
 function awaySection(input: PromptInput, speaker: string): string | null {
   const items = input.awayNews?.items ?? [];
@@ -97,6 +119,7 @@ export function buildPrompt(input: PromptInput): string {
     PERSONA,
     RULES,
     EXAMPLES,
+    loreSection(input),
     `=== YOUR RELATIONSHIP WITH ${name.toUpperCase()} ===
 Stage: ${input.stage.label} (${input.stage.id}), affection ${input.score}/100
 How to treat them: ${input.stage.tone}`,

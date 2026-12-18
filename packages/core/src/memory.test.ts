@@ -2,11 +2,8 @@
  * Integration test for the DB-backed memory service, run against an in-memory
  * Postgres (PGlite) with the real Drizzle migrations. No Neon needed.
  */
-import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it } from "vitest";
+import { createTestDb } from "./test-db";
 import * as schema from "@zt/db/schema";
 import { eq, type Db } from "@zt/db";
 import { FACT_LIMIT, forgetUser, getChatContext, recordExchange, setAffection } from "./memory";
@@ -15,9 +12,7 @@ let db: Db;
 const who = { id: "111", username: "hiro", displayName: "Hiro" };
 
 beforeAll(async () => {
-  const pg = drizzle(new PGlite(), { schema });
-  await migrate(pg, { migrationsFolder: fileURLToPath(new URL("../../db/drizzle", import.meta.url)) });
-  db = pg as unknown as Db; // same query API; only the driver differs
+  db = await createTestDb();
 });
 
 const exchange = (over: Partial<Parameters<typeof recordExchange>[1]> = {}) =>

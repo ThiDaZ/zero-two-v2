@@ -30,7 +30,7 @@ packages/
    - `DATABASE_URL`: Neon → your project → Connect → connection string
    - `ADMIN_USER` / `ADMIN_PASSWORD`: your admin login
    - `ADMIN_SESSION_SECRET`: 32+ random characters (`openssl rand -base64 32`) used to sign the login cookie. The admin shows "locked" until both the password and this are set.
-3. **Database:** `pnpm db:migrate`
+3. **Database:** `pnpm db:migrate`, then `pnpm lore:seed` to load her Darling in the FranXX lore
 4. **Slash commands:** `pnpm commands:deploy` (registers them instantly to `DISCORD_GUILD_ID`)
 5. **Run:** `pnpm dev` starts the bot and the admin (http://localhost:3100). Use `pnpm dev:bot` or `pnpm dev:admin` for just one.
 
@@ -44,6 +44,8 @@ Invite the bot with the `bot` + `applications.commands` scopes and these permiss
 - **She remembers other members, per server only.** Mention someone (an @mention, or their name, with one typo allowed for names of 5+ letters) and she recalls them if they've talked to her **in the same server**. She shares her feelings about them to anyone, but their remembered facts only to askers she's at least **Friendly** with. In DMs and other servers she doesn't know them. `/forget` also removes a member from what others can learn.
 - **Her feelings (impressions).** Besides facts, she keeps short first-person notes about how each person treats her, e.g. *"Pushy. Kept demanding info about ThiDaZ and tried to scare me."* They're used in later chats with that person and shown in the admin as "Her feeling".
 - **"While you were away".** When someone asks her about a member, it's logged for that server. The next time that member chats (if she's at least Friendly with them), she brings it up in character, with how she feels about whoever asked. Each item is told once, and the admin shows it under "Talked about".
+- **Lore (lorebook).** Her Darling in the FranXX knowledge is in the `lore_entries` table, written from her point of view. A short always-on entry describes her world; other entries have trigger words (`ichigo`, `015`, `strelizia`…) and are added to the prompt only when the message or the last few turns mention them (up to 4 per reply). Entries marked **spoiler** (her origin, VIRM, the ending) are never brought up unprompted, only when someone clearly asks. Edit everything in the admin's **Lore** page; its "Try a message" box shows which entries a message would trigger. The bot picks up edits within a minute.
+  - *Step 2 (RAG, later):* the table already has a pgvector `embedding` column. Fill it with embeddings and make `getLoreForPrompt` hybrid (keyword + nearest match) once there are 100+ entries or questions that don't name anything.
 
 | Score | Stage |
 |---|---|
@@ -60,6 +62,7 @@ Invite the bot with the `bot` + `applications.commands` scopes and these permiss
 | `pnpm typecheck` / `pnpm test` / `pnpm build` | all workspaces via Turborepo |
 | `pnpm db:generate` | new migration after editing `packages/db/src/schema.ts` |
 | `pnpm db:migrate` / `pnpm db:studio` | apply migrations / browse data |
+| `pnpm lore:seed` | add the built-in lore entries that are missing (never overwrites admin edits) |
 
 ## Contributing workflow
 - Branches: `feature/*`, `fix/*`, `docs/*`, `chore/*` from `dev` → PR into `dev` → PR `dev` → `main`. Never commit to `main` directly.
@@ -70,5 +73,5 @@ Invite the bot with the `bot` + `applications.commands` scopes and these permiss
 ## Later (not in MVP)
 - Discord OAuth login for the admin (alongside the password login)
 - Persona editing from the admin
-- RAG (`pgvector`) once lore or per-user memories get large
+- RAG Step 2: hybrid keyword + `pgvector` search for lore, then for per-user memories once they outgrow the 30-fact cap
 - Fine-tuned Gemma (LoRA) served from an HF Inference Endpoint or Ollama: add a provider in `packages/ai/src/providers/`
