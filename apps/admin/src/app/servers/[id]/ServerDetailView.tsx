@@ -17,6 +17,7 @@ import {
 } from "@zt/core/reply-rules";
 import { StageTag } from "@/components/Affection";
 import { HelpTip } from "@/components/HelpTip";
+import { InviteButton } from "@/components/InviteButton";
 import { MemberAvatar } from "@/components/MemberAvatar";
 import { PageHeader, Section } from "@/components/Page";
 import { ServerIcon } from "@/components/ServerIcon";
@@ -38,7 +39,7 @@ const settingsOf = (g: GuildDetail["guild"]): ReplySettings => ({
 
 const same = (a: ReplySettings, b: ReplySettings) => JSON.stringify(a) === JSON.stringify(b);
 
-export function ServerDetailView({ detail }: { detail: GuildDetail }) {
+export function ServerDetailView({ detail, rejoin }: { detail: GuildDetail; rejoin: { url: string | null; permissions: string[] } }) {
   const { guild, members } = detail;
   const { message } = App.useApp();
   const router = useRouter();
@@ -115,6 +116,7 @@ export function ServerDetailView({ detail }: { detail: GuildDetail }) {
               Zero Two was removed from this server <Time value={guild.leftAt} />. Settings are kept in case she's added back.
             </>
           }
+          action={<InviteButton url={rejoin.url} permissions={rejoin.permissions} label="Add her back" copy={false} />}
         />
       )}
 

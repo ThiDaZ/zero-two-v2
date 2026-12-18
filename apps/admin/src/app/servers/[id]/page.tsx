@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getGuildDetail, getGuildName } from "@zt/core";
 import { getDb } from "@zt/db";
 import { isAdmin, requireAdmin } from "@/server/guard";
+import { BOT_PERMISSION_LABELS, inviteUrl, readClientId } from "@/server/invite";
 import { ServerDetailView } from "./ServerDetailView";
 
 export const dynamic = "force-dynamic";
@@ -22,5 +23,8 @@ export default async function ServerPage({ params }: { params: Promise<{ id: str
   if (!ID.test(id)) notFound();
   const detail = await getGuildDetail(getDb(), id);
   if (!detail) notFound();
-  return <ServerDetailView detail={detail} />;
+  const clientId = readClientId();
+  // Only needed to add her back to a server she was removed from (preselects this server).
+  const rejoinUrl = detail.guild.leftAt && clientId ? inviteUrl(clientId, detail.guild.id) : null;
+  return <ServerDetailView detail={detail} rejoin={{ url: rejoinUrl, permissions: BOT_PERMISSION_LABELS }} />;
 }

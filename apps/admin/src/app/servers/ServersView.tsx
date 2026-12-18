@@ -7,6 +7,7 @@ import type { GuildListRow } from "@zt/core";
 import { REPLY_MODE_INFO } from "@zt/core/reply-rules";
 import { PageHeader, Section } from "@/components/Page";
 import { HelpTip } from "@/components/HelpTip";
+import { InviteButton } from "@/components/InviteButton";
 import { ServerIcon } from "@/components/ServerIcon";
 import { Time } from "@/components/Time";
 import { setDmsEnabledAction } from "@/server/guildActions";
@@ -14,7 +15,22 @@ import styles from "./Servers.module.css";
 
 const int = new Intl.NumberFormat("en-US");
 
-export function ServersView({ rows, dmsEnabled, error }: { rows: GuildListRow[]; dmsEnabled: boolean; error: string | null }) {
+export interface InviteInfo {
+  url: string | null;
+  permissions: string[];
+}
+
+export function ServersView({
+  rows,
+  dmsEnabled,
+  error,
+  invite,
+}: {
+  rows: GuildListRow[];
+  dmsEnabled: boolean;
+  error: string | null;
+  invite: InviteInfo;
+}) {
   const router = useRouter();
   const active = rows.filter((r) => !r.leftAt).length;
 
@@ -95,6 +111,7 @@ export function ServersView({ rows, dmsEnabled, error }: { rows: GuildListRow[];
     <>
       <PageHeader
         title="Servers"
+        actions={<InviteButton url={invite.url} permissions={invite.permissions} />}
         description={`Where Zero Two lives and when she replies. In ${active} server${active === 1 ? "" : "s"}${
           rows.length > active ? `, removed from ${rows.length - active}` : ""
         }. Changes reach the bot within 30 seconds.`}
@@ -117,7 +134,14 @@ export function ServersView({ rows, dmsEnabled, error }: { rows: GuildListRow[];
             tabIndex: 0,
             "aria-label": `Open ${r.name}`,
           })}
-          locale={{ emptyText: "No servers yet. Start the bot so it can sync the servers it's in." }}
+          locale={{
+            emptyText: (
+              <div className={styles.empty}>
+                <p>She isn’t in any server yet. Add her to one, and keep the bot running so it syncs.</p>
+                <InviteButton url={invite.url} permissions={invite.permissions} copy={false} />
+              </div>
+            ),
+          }}
         />
       </div>
 
