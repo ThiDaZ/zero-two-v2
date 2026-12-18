@@ -3,20 +3,21 @@ import { stageFor, type AwayNews, type ChatContext, type LoreContext, type Peopl
 import { buildPrompt } from "./prompt";
 import { parseModelOutput, type ParsedReply } from "./parse";
 import { createGeminiProvider } from "./providers/gemini";
-import type { TextProvider } from "./providers/types";
+import type { OnAiCall, TextProvider } from "./providers/types";
 
 export { buildPrompt } from "./prompt";
 export { parseModelOutput, DISCORD_REPLY_MAX, type ParsedReply } from "./parse";
 export { CHARACTER_NAME } from "./persona/zero-two";
 export { ZERO_TWO_LORE, type LoreSeed } from "./lore/zero-two";
-export type { TextProvider } from "./providers/types";
+export type { AiCallRecord, OnAiCall, TextProvider } from "./providers/types";
 
 /** Free-tier models that were up when Gemma was overloaded (checked Dec 2026). */
 const DEFAULT_FALLBACKS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemma-4-31b-it"];
 
 /** Provider from env. Today only Gemini; add `AI_PROVIDER=ollama|hf` branches later. */
-export function createProviderFromEnv(): TextProvider {
+export function createProviderFromEnv(opts: { onCall?: OnAiCall } = {}): TextProvider {
   return createGeminiProvider({
+    onCall: opts.onCall,
     apiKey: requireEnv("GEMINI_API_KEY"),
     model: optionalEnv("AI_MODEL", "gemma-4-26b-a4b-it"),
     // Comma-separated, tried in order. Set AI_FALLBACK_MODEL=none to disable.

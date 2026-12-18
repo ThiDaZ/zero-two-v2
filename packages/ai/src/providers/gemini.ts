@@ -1,5 +1,5 @@
 import { GoogleGenAI, ThinkingLevel, type GenerateContentResponse } from "@google/genai";
-import type { TextProvider } from "./types";
+import type { AiCallRecord, OnAiCall, TextProvider } from "./types";
 
 /** Busy / rate-limited / slow: worth trying the fallback model. */
 const RETRYABLE = /\b(429|500|503|504)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|DEADLINE|timed? ?out|abort|Empty response/i;
@@ -16,6 +16,27 @@ export interface GeminiOptions {
   retryDelayMs?: number;
   /** How long to skip a model after it was busy (ms). */
   cooldownMs?: number;
+  /** Called after every request (usage logging). Errors thrown here are ignored. */
+  onCall?: OnAiCall;
+}
+
+/** "503", "429", "timeout", "empty"… from an SDK error, for usage stats. */
+export function errorCode(err: unknown): string {
+  const s = String(err);
+  const http = s.match(/\b(400|401|403|404|429|500|503|504)\b/)?.[1];
+  if (http) return http;
+  if (/abort|timed? ?out|DEADLINE/i.test(s)) return "timeout";
+  if (/Empty response/i.test(s)) return "empty";
+  return "error";
+}
+
+/** Token counts from a response; thinking tokens are billed as output. */
+export function usageOf(res: GenerateContentResponse): { inputTokens: number; outputTokens: number } {
+  const u = res.usageMetadata;
+  return {
+    inputTokens: u?.promptTokenCount ?? 0,
+    outputTokens: (u?.candidatesTokenCount ?? 0) + (u?.thoughtsTokenCount ?? 0),
+  };
 }
 
 /** Join only the answer parts; Gemma 4 / Gemini 3 can also return "thought" parts. */
@@ -32,7 +53,35 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
   const client = new GoogleGenAI({ apiKey: opts.apiKey });
   const timeoutMs = opts.timeoutMs ?? 20_000;
 
+  const report = (rec: AiCallRecord) => {
+    try {
+      opts.onCall?.(rec);
+    } catch {
+      /* logging must never break a reply */
+    }
+  };
+
+  /** One request, reported to onCall either way. */
   async function call(model: string, prompt: string, timeout: number): Promise<string> {
+    const started = Date.now();
+    const fallback = model !== opts.model;
+    let usage = { inputTokens: 0, outputTokens: 0 };
+    try {
+      const text = await request(model, prompt, timeout, (u) => (usage = u));
+      report({ model, ok: true, fallback, ...usage, latencyMs: Date.now() - started, error: null });
+      return text;
+    } catch (err) {
+      report({ model, ok: false, fallback, ...usage, latencyMs: Date.now() - started, error: errorCode(err) });
+      throw err;
+    }
+  }
+
+  async function request(
+    model: string,
+    prompt: string,
+    timeout: number,
+    onUsage: (u: { inputTokens: number; outputTokens: number }) => void,
+  ): Promise<string> {
     const res = await client.models.generateContent({
       model,
       contents: prompt,
@@ -46,6 +95,7 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
         httpOptions: { timeout },
       },
     });
+    onUsage(usageOf(res)); // empty answers still used (and bill) tokens
     const text = answerText(res);
     if (!text) throw new Error(`Empty response from ${model} (finish: ${res.candidates?.[0]?.finishReason ?? "unknown"})`);
     return text;
