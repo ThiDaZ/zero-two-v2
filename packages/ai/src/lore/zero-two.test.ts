@@ -38,6 +38,8 @@ describe("Zero Two lore seed", () => {
     ["do you like honey?", "Honey and sweets"],
     ["why do they call you partner killer", "Partner Killer"],
     ["where do you live? mistilteinn?", "Mistilteinn"],
+    ["what's your favourite food", "Honey and sweets"],
+    ["how did you first meet hiro as kids?", "Your childhood with Hiro"],
   ])("%s → %s", (message, title) => {
     expect(titles(message)).toContain(title);
   });
