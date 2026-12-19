@@ -6,13 +6,17 @@ import {
   cancelAnnouncement,
   claimDueAnnouncements,
   createAnnouncement,
+  createReleaseAnnouncement,
   deliveredGuildIds,
   dueBackOnline,
   finishAnnouncement,
   getDeliveries,
+  getReleaseNotesMode,
   listAnnouncements,
   markBackPosted,
   recordDelivery,
+  sendDraft,
+  setReleaseNotesMode,
 } from "./announcements-db";
 import { setAnnounceChannel, syncGuild } from "./guilds";
 import { createTestDb } from "./test-db";
@@ -65,6 +69,40 @@ describe("announcements DB", () => {
       ["S10001", true],
       ["S10003", true],
     ]);
+  });
+
+  it("release notes: mode setting, once per version, drafts wait for Send", async () => {
+    expect(await getReleaseNotesMode(db)).toBe("draft"); // default
+    const rel = input({ kind: "update", title: "Images", body: "- see pics", version: "3.0.0" });
+
+    expect(await createReleaseAnnouncement(db, rel, "off", t(0))).toEqual({ created: false, reason: "off" });
+    const d = await createReleaseAnnouncement(db, rel, "draft", t(0));
+    expect(d).toMatchObject({ created: true, status: "draft" });
+    // Restarts of the same version don't create another one, in either mode.
+    expect(await createReleaseAnnouncement(db, rel, "draft", t(1))).toEqual({ created: false, reason: "exists" });
+    expect(await createReleaseAnnouncement(db, rel, "post", t(1))).toEqual({ created: false, reason: "exists" });
+
+    const id = (d as { id: number }).id;
+    expect((await claimDueAnnouncements(db, t(60))).map((a) => a.id)).not.toContain(id); // drafts never auto-send
+    expect(await sendDraft(db, id, t(61))).toBe(true);
+    expect(await sendDraft(db, id, t(61))).toBe(false);
+    expect((await claimDueAnnouncements(db, t(62))).map((a) => a.id)).toContain(id);
+    await finishAnnouncement(db, id, null, t(63));
+
+    // A discarded draft also counts as "announced": no new draft on the next restart.
+    const d2 = await createReleaseAnnouncement(db, input({ kind: "update", version: "3.0.1" }), "draft", t(0));
+    expect(await cancelAnnouncement(db, (d2 as { id: number }).id)).toBe(true);
+    expect(await createReleaseAnnouncement(db, input({ kind: "update", version: "3.0.1" }), "draft", t(1))).toEqual({ created: false, reason: "exists" });
+
+    // A version already posted by hand ("v3.1.0") is skipped too; "post" mode schedules right away.
+    await createAnnouncement(db, input({ kind: "update", version: "v3.1.0" }), t(0));
+    expect(await createReleaseAnnouncement(db, input({ kind: "update", version: "3.1.0" }), "post", t(1))).toEqual({ created: false, reason: "exists" });
+    expect(await createReleaseAnnouncement(db, input({ kind: "update", version: "3.2.0" }), "post", t(1))).toMatchObject({ created: true, status: "scheduled" });
+
+    await setReleaseNotesMode(db, "post");
+    expect(await getReleaseNotesMode(db)).toBe("post");
+    // Tidy: finish the scheduled 3.2.0 so the next test starts with nothing due.
+    for (const a of await claimDueAnnouncements(db, t(70))) await finishAnnouncement(db, a.id, null, t(71));
   });
 
   it("back online: only after a restart, only for a new version on Render, within 7 days, once", async () => {
