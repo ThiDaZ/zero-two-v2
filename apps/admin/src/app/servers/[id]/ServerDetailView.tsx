@@ -22,6 +22,7 @@ import { MemberAvatar } from "@/components/MemberAvatar";
 import { PageHeader, Section } from "@/components/Page";
 import { ServerIcon } from "@/components/ServerIcon";
 import { Time } from "@/components/Time";
+import { setAnnounceChannelAction } from "@/server/announcementActions";
 import { saveGuildSettingsAction } from "@/server/guildActions";
 import styles from "./ServerDetail.module.css";
 
@@ -287,6 +288,8 @@ export function ServerDetailView({ detail, rejoin }: { detail: GuildDetail; rejo
         </div>
 
         <div className={styles.side}>
+          <AnnounceChannel guildId={guild.id} value={guild.announceChannelId} options={channelOptions} />
+
           <Section
             title={
               <>
@@ -329,6 +332,61 @@ export function ServerDetailView({ detail, rejoin }: { detail: GuildDetail; rejo
         </div>
       </div>
     </>
+  );
+}
+
+/** Where announcements go in this server. Saves on change (one setting, nothing to review). */
+function AnnounceChannel({
+  guildId,
+  value,
+  options,
+}: {
+  guildId: string;
+  value: string | null;
+  options: { label: string; options: { label: string; value: string }[] }[];
+}) {
+  const { message } = App.useApp();
+  const router = useRouter();
+  const [current, setCurrent] = useState(value);
+  const [pending, startTransition] = useTransition();
+  return (
+    <Section
+      title={
+        <>
+          Announcements
+          <HelpTip
+            label="Announcements"
+            title="Maintenance notices and update notes from the Announcements page are posted here. Leave it empty and this server gets none. She needs permission to send messages in that channel."
+          />
+        </>
+      }
+    >
+      <Select
+        aria-label="Announcements channel"
+        allowClear
+        showSearch
+        optionFilterProp="label"
+        placeholder="No announcements in this server"
+        value={current ?? undefined}
+        options={options}
+        loading={pending}
+        disabled={pending}
+        onChange={(v: string | undefined) => {
+          const next = v ?? null;
+          startTransition(async () => {
+            const res = await setAnnounceChannelAction(guildId, next);
+            if (!res.ok) return void message.error(res.error);
+            setCurrent(next);
+            message.success(next ? "Announcements channel saved" : "This server won't get announcements");
+            router.refresh();
+          });
+        }}
+        style={{ width: "100%" }}
+      />
+      <p className={styles.help}>
+        Send one from <Link href="/announcements">Announcements</Link>.
+      </p>
+    </Section>
   );
 }
 

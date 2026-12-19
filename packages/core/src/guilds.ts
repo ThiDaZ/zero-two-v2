@@ -128,6 +128,17 @@ export async function updateGuildSettings(db: Db, guildId: string, raw: unknown)
   return { ok: true };
 }
 
+/** Pick (or clear, with null) the channel announcements are posted to. Must be one of the server's synced channels. */
+export async function setAnnounceChannel(db: Db, guildId: string, channelId: string | null): Promise<SettingsWriteResult> {
+  const [row] = await db.select({ channels: guilds.channels }).from(guilds).where(eq(guilds.id, guildId));
+  if (!row) return { ok: false, error: "That server isn't known yet." };
+  if (channelId !== null && !row.channels.some((c) => c.id === channelId)) {
+    return { ok: false, error: "That channel no longer exists. Refresh and pick again." };
+  }
+  await db.update(guilds).set({ announceChannelId: channelId }).where(eq(guilds.id, guildId));
+  return { ok: true };
+}
+
 export interface GuildListRow {
   id: string;
   name: string;

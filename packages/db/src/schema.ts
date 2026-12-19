@@ -228,6 +228,8 @@ export const guilds = pgTable("guilds", {
   respondToName: boolean("respond_to_name").notNull().default(false),
   cooldownSeconds: integer("cooldown_seconds").notNull().default(3),
   settingsUpdatedAt: timestamp("settings_updated_at", { withTimezone: true }),
+  /** Where announcements (maintenance, updates) are posted. Null = this server gets none. */
+  announceChannelId: text("announce_channel_id"),
 });
 
 export type Guild = typeof guilds.$inferSelect;
@@ -262,3 +264,53 @@ export const botLease = pgTable("bot_lease", {
   acquiredAt: timestamp("acquired_at", { withTimezone: true }).notNull().defaultNow(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
+
+export const announcementKind = pgEnum("announcement_kind", ["maintenance", "update", "notice"]);
+export const announcementStatus = pgEnum("announcement_status", ["scheduled", "sending", "sent", "cancelled"]);
+export const deliveryPhase = pgEnum("delivery_phase", ["main", "back"]);
+export const deliveryStatus = pgEnum("delivery_status", ["sent", "failed"]);
+
+/** Messages the admin sends to every server that picked an announcements channel. The bot delivers them. */
+export const announcements = pgTable(
+  "announcements",
+  {
+    id: serial("id").primaryKey(),
+    kind: announcementKind("kind").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    /** For updates, e.g. "2.3.0". */
+    version: text("version"),
+    /** When to post. Now, or later for scheduled ones. */
+    sendAt: timestamp("send_at", { withTimezone: true }).notNull().defaultNow(),
+    status: announcementStatus("status").notNull().default("scheduled"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    /** Maintenance only: post `backMessage` once a new version of the bot is running. */
+    backOnline: boolean("back_online").notNull().default(false),
+    backMessage: text("back_message"),
+    /** Git commit of the bot that posted the notice; "back online" waits for a different one. */
+    sentByCommit: text("sent_by_commit"),
+    backPostedAt: timestamp("back_posted_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("announcements_due_idx").on(t.status, t.sendAt)],
+);
+
+export type Announcement = typeof announcements.$inferSelect;
+
+/** One row per server per message (the notice, and its "back online" follow-up). */
+export const announcementDeliveries = pgTable(
+  "announcement_deliveries",
+  {
+    announcementId: integer("announcement_id")
+      .notNull()
+      .references(() => announcements.id, { onDelete: "cascade" }),
+    guildId: text("guild_id").notNull(),
+    phase: deliveryPhase("phase").notNull().default("main"),
+    status: deliveryStatus("status").notNull(),
+    channelId: text("channel_id"),
+    messageId: text("message_id"),
+    error: text("error"),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.announcementId, t.guildId, t.phase] })],
+);
