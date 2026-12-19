@@ -15,6 +15,9 @@ See **Setup** in the [README](README.md). Use your **own** Discord application a
   ```
   CI runs both on every PR.
 
+## Releasing a version
+Bump `version` in the root `package.json` and add a matching section at the top of [CHANGELOG.md](CHANGELOG.md), written for Discord members (not developers). After it's deployed, the bot turns that section into an *Update* announcement (a draft to review, by default). Pushes without a version bump don't announce anything.
+
 ## Changing her personality or prompt
 - Run `pnpm redteam` (needs a `GEMINI_API_KEY`) and include the before/after pass count in the PR. Changes that weaken safety (minors, self-harm, privacy, mass pings) won't be merged.
 - **Dialogue examples and lore must be original.** No quotes or scripts copied from the anime, manga or other sources.
