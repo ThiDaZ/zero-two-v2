@@ -236,11 +236,15 @@ export type Guild = typeof guilds.$inferSelect;
 export type NewGuild = typeof guilds.$inferInsert;
 
 /** Global bot settings (a single row, id = 1). */
+export const releaseNotesMode = pgEnum("release_notes_mode", ["off", "draft", "post"]);
+
 export const botSettings = pgTable(
   "bot_settings",
   {
     id: smallint("id").primaryKey().default(1),
     dmsEnabled: boolean("dms_enabled").notNull().default(true),
+    /** What the bot does with the CHANGELOG entry when a new version starts. */
+    releaseNotes: releaseNotesMode("release_notes").notNull().default("draft"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check("bot_settings_single_row", sql`${t.id} = 1`)],
@@ -266,7 +270,8 @@ export const botLease = pgTable("bot_lease", {
 });
 
 export const announcementKind = pgEnum("announcement_kind", ["maintenance", "update", "notice"]);
-export const announcementStatus = pgEnum("announcement_status", ["scheduled", "sending", "sent", "cancelled"]);
+export const announcementStatus = pgEnum("announcement_status", ["draft", "scheduled", "sending", "sent", "cancelled"]);
+export const announcementSource = pgEnum("announcement_source", ["manual", "release"]);
 export const deliveryPhase = pgEnum("delivery_phase", ["main", "back"]);
 export const deliveryStatus = pgEnum("delivery_status", ["sent", "failed"]);
 
@@ -283,6 +288,8 @@ export const announcements = pgTable(
     /** When to post. Now, or later for scheduled ones. */
     sendAt: timestamp("send_at", { withTimezone: true }).notNull().defaultNow(),
     status: announcementStatus("status").notNull().default("scheduled"),
+    /** "release" = created by the bot from CHANGELOG.md when a new version started. */
+    source: announcementSource("source").notNull().default("manual"),
     sentAt: timestamp("sent_at", { withTimezone: true }),
     /** Maintenance only: post `backMessage` once a new version of the bot is running. */
     backOnline: boolean("back_online").notNull().default(false),
@@ -292,7 +299,11 @@ export const announcements = pgTable(
     backPostedAt: timestamp("back_posted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("announcements_due_idx").on(t.status, t.sendAt)],
+  (t) => [
+    index("announcements_due_idx").on(t.status, t.sendAt),
+    // A version gets at most one automatic release announcement, however often the bot restarts.
+    uniqueIndex("announcements_release_version_idx").on(t.version).where(sql`${t.source} = 'release'`),
+  ],
 );
 
 export type Announcement = typeof announcements.$inferSelect;

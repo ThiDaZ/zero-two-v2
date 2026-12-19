@@ -108,7 +108,52 @@
   color: var(--zt-muted);
 }
 
+.releaseRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.releaseRow .help {
+  margin: 0;
+}
+
 /* ── History ─────────────────────────────── */
+.actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* Below AntD's "sm" breakpoint the actions column is hidden; the buttons sit under the title. */
+.phoneActions {
+  display: none;
+  margin-top: 8px;
+}
+
+.phoneActions .actions {
+  justify-content: flex-start;
+}
+
+@media (max-width: 575.98px) {
+  .phoneActions {
+    display: block;
+  }
+  /* Let the status tag wrap instead of pushing the table sideways. */
+  .statusCol {
+    width: 120px;
+  }
+  .statusCol :global(.ant-tag) {
+    white-space: normal;
+  }
+}
+
+.draftPreview {
+  max-width: 640px;
+  padding: 4px 0;
+}
 .titleCell {
   display: flex;
   flex-direction: column;

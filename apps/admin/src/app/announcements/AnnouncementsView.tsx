@@ -6,7 +6,7 @@ import dayjs, { type Dayjs } from "dayjs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
-import type { AnnouncementListRow, DeliveryRow } from "@zt/core";
+import type { AnnouncementListRow, DeliveryRow, ReleaseNotesMode } from "@zt/core";
 import {
   ANNOUNCEMENT_KINDS,
   ANNOUNCEMENT_KIND_INFO,
@@ -20,7 +20,13 @@ import {
 import { HelpTip } from "@/components/HelpTip";
 import { PageHeader, Section } from "@/components/Page";
 import { Time } from "@/components/Time";
-import { cancelAnnouncementAction, createAnnouncementAction, getDeliveriesAction } from "@/server/announcementActions";
+import {
+  cancelAnnouncementAction,
+  createAnnouncementAction,
+  getDeliveriesAction,
+  sendDraftAction,
+  setReleaseNotesModeAction,
+} from "@/server/announcementActions";
 import { DiscordPreview } from "./DiscordPreview";
 import styles from "./Announcements.module.css";
 
@@ -41,15 +47,19 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 export function AnnouncementsView({
   rows,
   reach,
+  releaseMode,
   error,
 }: {
   rows: AnnouncementListRow[];
   reach: { withChannel: number; withoutChannel: number };
+  releaseMode: ReleaseNotesMode;
   error: string | null;
 }) {
   const { message, modal } = App.useApp();
   const router = useRouter();
   const [draft, setDraft] = useState<Draft>(EMPTY);
+  /** Set while the form is editing a release-notes draft: posting replaces that draft. */
+  const [editing, setEditing] = useState<{ id: number; version: string | null } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const set = (patch: Partial<Draft>) => {
@@ -94,11 +104,12 @@ export function AnnouncementsView({
       onOk: () =>
         new Promise<void>((resolve) =>
           startTransition(async () => {
-            const res = await createAnnouncementAction(raw);
+            const res = await createAnnouncementAction(raw, editing?.id ?? null);
             resolve();
             if (!res.ok) return setFormError(res.error);
             message.success(when ? `Scheduled for ${when}` : "Sending… the bot posts it within ~15 seconds.");
             setDraft(EMPTY);
+            setEditing(null);
             router.refresh();
           }),
         ),
@@ -134,6 +145,24 @@ export function AnnouncementsView({
           }
         >
           {formError && <Alert type="error" title={formError} style={{ marginBottom: 16 }} />}
+          {editing && (
+            <Alert
+              type="info"
+              style={{ marginBottom: 16 }}
+              title={`Editing the release notes draft${editing.version ? ` for v${editing.version.replace(/^v/, "")}` : ""}. Posting this replaces the draft.`}
+              action={
+                <Button
+                  size="small"
+                  onClick={() => {
+                    setEditing(null);
+                    setDraft(EMPTY);
+                  }}
+                >
+                  Stop editing
+                </Button>
+              }
+            />
+          )}
 
           <div className={styles.field}>
             <span className={styles.label} id="kind-label">
@@ -310,15 +339,80 @@ export function AnnouncementsView({
       </div>
 
       <div className={styles.spaced}>
+        <ReleaseNotes mode={releaseMode} />
+      </div>
+
+      <div className={styles.spaced}>
         <Section title="History" flush>
-          <History rows={rows} />
+          <History
+            rows={rows}
+            reachCount={reach.withChannel}
+            onEdit={(r) => {
+              setEditing({ id: r.id, version: r.version });
+              setFormError(null);
+              setDraft({ ...EMPTY, kind: r.kind, title: r.title, version: r.version ?? "", body: r.body, backOnline: false });
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          />
         </Section>
       </div>
     </>
   );
 }
 
+const RELEASE_MODES: { value: ReleaseNotesMode; label: string; help: string }[] = [
+  { value: "draft", label: "Review first", help: "She saves the notes as a draft below. Nothing is posted until you press Send." },
+  { value: "post", label: "Post automatically", help: "She posts the notes to every server as soon as the new version starts." },
+  { value: "off", label: "Off", help: "CHANGELOG.md is ignored. Post updates by hand." },
+];
+
+/** What the bot does with CHANGELOG.md when a new version starts. */
+function ReleaseNotes({ mode }: { mode: ReleaseNotesMode }) {
+  const { message } = App.useApp();
+  const router = useRouter();
+  const [current, setCurrent] = useState(mode);
+  const [pending, startTransition] = useTransition();
+  return (
+    <Section
+      title={
+        <>
+          Release notes
+          <HelpTip
+            label="Release notes"
+            title="When the bot starts with a new version (the version in the root package.json), she turns that version's section of CHANGELOG.md into an Update announcement. Once per version: restarts and redeploys of the same version do nothing."
+          />
+        </>
+      }
+    >
+      <div className={styles.releaseRow}>
+        <Segmented
+          aria-label="Release notes"
+          value={current}
+          disabled={pending}
+          options={RELEASE_MODES.map((m) => ({ value: m.value, label: m.label }))}
+          onChange={(v) => {
+            const next = v as ReleaseNotesMode;
+            const prev = current;
+            setCurrent(next);
+            startTransition(async () => {
+              const res = await setReleaseNotesModeAction(next);
+              if (!res.ok) {
+                setCurrent(prev);
+                return void message.error(res.error);
+              }
+              message.success("Saved. It applies from the next new version.");
+              router.refresh();
+            });
+          }}
+        />
+        <p className={styles.help}>{RELEASE_MODES.find((m) => m.value === current)?.help}</p>
+      </div>
+    </Section>
+  );
+}
+
 function StatusTag({ r }: { r: AnnouncementListRow }) {
+  if (r.status === "draft") return <Tag color="gold">Draft{r.source === "release" ? " · from CHANGELOG" : ""}</Tag>;
   if (r.status === "scheduled")
     return (
       <Tag color="blue">
@@ -330,8 +424,16 @@ function StatusTag({ r }: { r: AnnouncementListRow }) {
   return <Tag color={r.failed ? "warning" : "success"}>Sent</Tag>;
 }
 
-function History({ rows }: { rows: AnnouncementListRow[] }) {
-  const { message } = App.useApp();
+function History({
+  rows,
+  reachCount,
+  onEdit,
+}: {
+  rows: AnnouncementListRow[];
+  reachCount: number;
+  onEdit: (r: AnnouncementListRow) => void;
+}) {
+  const { message, modal } = App.useApp();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [details, setDetails] = useState<Record<number, DeliveryRow[] | "loading">>({});
@@ -340,6 +442,83 @@ function History({ rows }: { rows: AnnouncementListRow[] }) {
     setDetails((d) => ({ ...d, [id]: "loading" }));
     void getDeliveriesAction(id).then((res) => setDetails((d) => ({ ...d, [id]: res.ok ? res.rows : [] })));
   };
+
+  const actions = (r: AnnouncementListRow) =>
+          r.status === "draft" ? (
+            <span className={styles.actions}>
+              <Button
+                size="small"
+                type="primary"
+                disabled={pending}
+                onClick={() => {
+                  if (reachCount === 0) return void message.error("No server has an announcements channel yet. Pick one on a server's page first.");
+                  modal.confirm({
+                    title: `Post to ${plural(reachCount, "server")} now?`,
+                    width: 520,
+                    content: (
+                      <>
+                        <p>It goes to every server with an announcements channel. Nobody gets pinged.</p>
+                        <DiscordPreview content={formatAnnouncement(r)} />
+                      </>
+                    ),
+                    okText: "Post now",
+                    onOk: () =>
+                      new Promise<void>((resolve) =>
+                        startTransition(async () => {
+                          const res = await sendDraftAction(r.id);
+                          resolve();
+                          if (res.ok) message.success("Sending… the bot posts it within ~15 seconds.");
+                          else message.error(res.error);
+                          router.refresh();
+                        }),
+                      ),
+                  });
+                }}
+              >
+                Send…
+              </Button>
+              <Button size="small" disabled={pending} onClick={() => onEdit(r)}>
+                Edit
+              </Button>
+              <Popconfirm
+                title="Discard this draft?"
+                description="It won't be posted, and she won't make a new one for this version."
+                okText="Discard"
+                cancelText="Keep"
+                onConfirm={() =>
+                  startTransition(async () => {
+                    const res = await cancelAnnouncementAction(r.id);
+                    if (res.ok) message.success("Discarded");
+                    else message.error(res.error);
+                    router.refresh();
+                  })
+                }
+              >
+                <Button size="small" danger disabled={pending}>
+                  Discard
+                </Button>
+              </Popconfirm>
+            </span>
+          ) : r.status === "scheduled" ? (
+            <Popconfirm
+              title="Cancel this announcement?"
+              description="It won't be posted anywhere."
+              okText="Cancel it"
+              cancelText="Keep"
+              onConfirm={() =>
+                startTransition(async () => {
+                  const res = await cancelAnnouncementAction(r.id);
+                  if (res.ok) message.success("Cancelled");
+                  else message.error(res.error);
+                  router.refresh();
+                })
+              }
+            >
+              <Button size="small" danger disabled={pending}>
+                Cancel
+              </Button>
+            </Popconfirm>
+          ) : null;
 
   const columns: TableColumnsType<AnnouncementListRow> = useMemo(
     () => [
@@ -353,10 +532,11 @@ function History({ rows }: { rows: AnnouncementListRow[] }) {
               {r.version && <> · v{r.version.replace(/^v/, "")}</>}
             </span>
             <span className={styles.titleText}>{r.title}</span>
+            {(r.status === "draft" || r.status === "scheduled") && <span className={styles.phoneActions}>{actions(r)}</span>}
           </span>
         ),
       },
-      { title: "Status", key: "status", width: 200, render: (_, r) => <StatusTag r={r} /> },
+      { title: "Status", key: "status", width: 200, className: styles.statusCol, render: (_, r) => <StatusTag r={r} /> },
       {
         title: "Delivered",
         key: "delivered",
@@ -387,32 +567,14 @@ function History({ rows }: { rows: AnnouncementListRow[] }) {
       {
         title: "",
         key: "actions",
-        width: 90,
+        width: 230,
         align: "right",
-        render: (_, r) =>
-          r.status === "scheduled" ? (
-            <Popconfirm
-              title="Cancel this announcement?"
-              description="It won't be posted anywhere."
-              okText="Cancel it"
-              cancelText="Keep"
-              onConfirm={() =>
-                startTransition(async () => {
-                  const res = await cancelAnnouncementAction(r.id);
-                  if (res.ok) message.success("Cancelled");
-                  else message.error(res.error);
-                  router.refresh();
-                })
-              }
-            >
-              <Button size="small" danger disabled={pending}>
-                Cancel
-              </Button>
-            </Popconfirm>
-          ) : null,
+        responsive: ["sm"],
+        render: (_, r) => actions(r),
       },
     ],
-    [message, pending, router],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- actions() only reads the values listed here
+    [message, modal, onEdit, pending, reachCount, router],
   );
 
   return (
@@ -423,11 +585,17 @@ function History({ rows }: { rows: AnnouncementListRow[] }) {
       pagination={rows.length > 20 ? { pageSize: 20, showSizeChanger: false } : false}
       locale={{ emptyText: "Nothing sent yet." }}
       expandable={{
-        rowExpandable: (r) => r.status === "sent" || r.status === "sending",
+        rowExpandable: (r) => r.status === "sent" || r.status === "sending" || r.status === "draft",
         onExpand: (open, r) => {
-          if (open && !details[r.id]) load(r.id);
+          if (open && r.status !== "draft" && !details[r.id]) load(r.id);
         },
         expandedRowRender: (r) => {
+          if (r.status === "draft")
+            return (
+              <div className={styles.draftPreview}>
+                <DiscordPreview content={formatAnnouncement(r)} />
+              </div>
+            );
           const d = details[r.id];
           if (!d || d === "loading") return <p className={styles.muted}>Loading…</p>;
           if (!d.length) return <p className={styles.muted}>No servers had an announcements channel.</p>;

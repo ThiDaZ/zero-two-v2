@@ -2,6 +2,7 @@ import {
   and,
   announcementDeliveries,
   announcements,
+  botSettings,
   desc,
   eq,
   guilds,
@@ -36,14 +37,81 @@ export async function createAnnouncement(db: Db, input: AnnouncementInput, now =
   return row!.id;
 }
 
-/** Only a scheduled one that hasn't started sending can be cancelled. */
+/** Only a draft or a scheduled one that hasn't started sending can be cancelled. */
 export async function cancelAnnouncement(db: Db, id: number): Promise<boolean> {
   const rows = await db
     .update(announcements)
     .set({ status: "cancelled" })
-    .where(and(eq(announcements.id, id), eq(announcements.status, "scheduled")))
+    .where(and(eq(announcements.id, id), inArray(announcements.status, ["draft", "scheduled"])))
     .returning({ id: announcements.id });
   return rows.length > 0;
+}
+
+/** Approve a draft: the bot posts it on its next check. */
+export async function sendDraft(db: Db, id: number, now = new Date()): Promise<boolean> {
+  const rows = await db
+    .update(announcements)
+    .set({ status: "scheduled", sendAt: now })
+    .where(and(eq(announcements.id, id), eq(announcements.status, "draft")))
+    .returning({ id: announcements.id });
+  return rows.length > 0;
+}
+
+// ── Release notes (CHANGELOG.md → announcement when a new version starts) ────
+
+export type ReleaseNotesMode = "off" | "draft" | "post";
+export const RELEASE_NOTES_MODES: readonly ReleaseNotesMode[] = ["off", "draft", "post"];
+
+export async function getReleaseNotesMode(db: Db): Promise<ReleaseNotesMode> {
+  const [row] = await db.select({ mode: botSettings.releaseNotes }).from(botSettings).where(eq(botSettings.id, 1));
+  return row?.mode ?? "draft";
+}
+
+export async function setReleaseNotesMode(db: Db, mode: ReleaseNotesMode): Promise<void> {
+  await db
+    .insert(botSettings)
+    .values({ id: 1, releaseNotes: mode, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: botSettings.id, set: { releaseNotes: mode, updatedAt: new Date() } });
+}
+
+export type ReleaseCreateResult =
+  | { created: true; id: number; status: "draft" | "scheduled" }
+  | { created: false; reason: "off" | "exists" };
+
+/**
+ * Create the announcement for a release, once per version: a version that already has
+ * any announcement (automatic or posted by hand, even a discarded draft) is skipped.
+ * "draft" waits for Send in the admin; "post" goes out on the next check.
+ */
+export async function createReleaseAnnouncement(
+  db: Db,
+  input: AnnouncementInput,
+  mode: ReleaseNotesMode,
+  now = new Date(),
+): Promise<ReleaseCreateResult> {
+  if (mode === "off") return { created: false, reason: "off" };
+  const version = input.version!;
+  const [existing] = await db
+    .select({ id: announcements.id })
+    .from(announcements)
+    .where(sql`ltrim(${announcements.version}, 'v') = ${version}`)
+    .limit(1);
+  if (existing) return { created: false, reason: "exists" };
+  const status = mode === "post" ? ("scheduled" as const) : ("draft" as const);
+  const rows = await db
+    .insert(announcements)
+    .values({
+      kind: "update",
+      source: "release",
+      title: input.title,
+      body: input.body,
+      version,
+      sendAt: now,
+      status,
+    })
+    .onConflictDoNothing() // two instances racing at startup: the unique index keeps one
+    .returning({ id: announcements.id });
+  return rows[0] ? { created: true, id: rows[0].id, status } : { created: false, reason: "exists" };
 }
 
 /**

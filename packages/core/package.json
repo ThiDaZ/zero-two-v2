@@ -8,7 +8,8 @@
     "./relationship": "./src/relationship.ts",
     "./lore": "./src/lore.ts",
     "./reply-rules": "./src/reply-rules.ts",
-    "./announcements": "./src/announcements.ts"
+    "./announcements": "./src/announcements.ts",
+    "./changelog": "./src/changelog.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

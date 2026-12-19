@@ -78,6 +78,13 @@
       "when": 1797690687686,
       "tag": "0010_announcements",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797698923078,
+      "tag": "0011_release_notes",
+      "breakpoints": true
     }
   ]
 }
