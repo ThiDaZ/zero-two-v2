@@ -3,6 +3,8 @@ import type { BotPhase } from "@zt/core";
 import { createProviderFromEnv } from "@zt/ai";
 import { pruneAiCalls, recordAiCall } from "@zt/core";
 import { getDb } from "@zt/db";
+import { startAnnouncer } from "./announcer";
+import { announceRelease } from "./release";
 import { commandMap } from "./commands/index";
 import { syncCommands } from "./commands/register";
 import { env } from "./env";
@@ -38,6 +40,9 @@ const prune = () =>
 client.once(Events.ClientReady, (c) => {
   console.log(`[bot] logged in as ${c.user.tag} using ${provider.name}`);
   void syncCommands(c);
+  // Release notes first, so in "post" mode the announcer's first check already picks them up.
+  // Render sets RENDER_GIT_COMMIT; "back online" waits for a different commit than the one that sent the notice.
+  void announceRelease().then(() => startAnnouncer(c, { startedAt: new Date(startedAt), commit: process.env.RENDER_GIT_COMMIT || null }));
   void prune();
   setInterval(prune, DAY_MS).unref();
 });

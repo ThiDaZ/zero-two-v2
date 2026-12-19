@@ -10,6 +10,7 @@ import {
   LogoutOutlined,
   MenuOutlined,
   MoonOutlined,
+  NotificationOutlined,
   SunOutlined,
   TeamOutlined,
 } from "@ant-design/icons";
@@ -28,6 +29,7 @@ const NAV = [
   { href: "/servers", icon: <ClusterOutlined />, label: "Servers" },
   { href: "/lore", icon: <BookOutlined />, label: "Lore" },
   { href: "/persona", icon: <HeartOutlined />, label: "Persona" },
+  { href: "/announcements", icon: <NotificationOutlined />, label: "Announcements" },
   { href: "/usage", icon: <BarChartOutlined />, label: "Usage" },
 ];
 
