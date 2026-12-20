@@ -69,6 +69,7 @@ describe("validateGuildSettings", () => {
         cooldownSeconds: 3,
         memberHourlyLimit: null,
         serverHourlyLimit: null,
+        serverHourlyBudgetUsd: null,
       },
     });
   });
@@ -80,6 +81,16 @@ describe("validateGuildSettings", () => {
     for (const bad of [0, 301, 2.5, "20"]) expect(v({ memberHourlyLimit: bad })).toMatchObject({ ok: false, error: expect.stringContaining("Replies per member") });
     for (const bad of [0, 3001, -5]) expect(v({ serverHourlyLimit: bad })).toMatchObject({ ok: false, error: expect.stringContaining("Replies per server") });
     expect(v({ memberHourlyLimit: 50, serverHourlyLimit: 40 })).toEqual({ ok: false, error: "The per-member limit can't be higher than the whole server's limit." });
+  });
+
+  it("server budget: empty = no cap, $0–100 with up to 2 decimals", () => {
+    const v = (over: object) => validateGuildSettings({ ...base, ...over }, known);
+    expect(v({ serverHourlyBudgetUsd: "" })).toMatchObject({ ok: true, value: { serverHourlyBudgetUsd: null } });
+    expect(v({ serverHourlyBudgetUsd: 0.05 })).toMatchObject({ ok: true, value: { serverHourlyBudgetUsd: 0.05 } });
+    expect(v({ serverHourlyBudgetUsd: 0 })).toMatchObject({ ok: true, value: { serverHourlyBudgetUsd: 0 } });
+    for (const bad of [-0.01, 100.01, 0.001, "0.5", Number.NaN]) {
+      expect(v({ serverHourlyBudgetUsd: bad })).toMatchObject({ ok: false, error: expect.stringContaining("Server budget") });
+    }
   });
 
   it("rejects bad input with clear messages", () => {

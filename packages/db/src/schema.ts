@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, smallint, text, timestamp, uniqueIndex, vector } from "drizzle-orm/pg-core";
+import { boolean, check, doublePrecision, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, smallint, text, timestamp, uniqueIndex, vector } from "drizzle-orm/pg-core";
 
 export const messageRole = pgEnum("message_role", ["user", "assistant"]);
 
@@ -186,9 +186,16 @@ export const aiCalls = pgTable(
     requestId: text("request_id"),
     /** The last failed attempt of a reply: nothing answered, so she couldn't reply. */
     gaveUp: boolean("gave_up").notNull().default(false),
+    /** Who the reply was for (cost per server / member). Null in DMs, and for calls before migration 0013. */
+    guildId: text("guild_id"),
+    userId: text("user_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("ai_calls_created_at_idx").on(t.createdAt), index("ai_calls_request_id_idx").on(t.requestId)],
+  (t) => [
+    index("ai_calls_created_at_idx").on(t.createdAt),
+    index("ai_calls_request_id_idx").on(t.requestId),
+    index("ai_calls_guild_created_idx").on(t.guildId, t.createdAt),
+  ],
 );
 
 export type AiCall = typeof aiCalls.$inferSelect;
@@ -235,6 +242,8 @@ export const guilds = pgTable("guilds", {
   memberHourlyLimit: integer("member_hourly_limit"),
   /** Replies per hour for the whole server. Null = the default. */
   serverHourlyLimit: integer("server_hourly_limit"),
+  /** Estimated USD per hour for this server; over it she only uses free models here. Null = no cap. */
+  serverHourlyBudgetUsd: doublePrecision("server_hourly_budget_usd"),
   settingsUpdatedAt: timestamp("settings_updated_at", { withTimezone: true }),
   /** Where announcements (maintenance, updates) are posted. Null = this server gets none. */
   announceChannelId: text("announce_channel_id"),
@@ -253,6 +262,9 @@ export const botSettings = pgTable(
     dmsEnabled: boolean("dms_enabled").notNull().default(true),
     /** What the bot does with the CHANGELOG entry when a new version starts. */
     releaseNotes: releaseNotesMode("release_notes").notNull().default("draft"),
+    /** Estimated spend caps in USD (paid rates). Over a cap she only uses free models. Null = no cap. */
+    budgetHourlyUsd: doublePrecision("budget_hourly_usd").default(0.1),
+    budgetDailyUsd: doublePrecision("budget_daily_usd").default(1),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check("bot_settings_single_row", sql`${t.id} = 1`)],

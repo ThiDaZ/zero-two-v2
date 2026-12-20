@@ -11,7 +11,7 @@ How to write a release:
 - I can only talk to so many of you per hour. If you (or your whole server) hit the limit, I'll tell you once and say when I'm free again, instead of going quiet without a word.
 - Server owners can change the limits for their server.
 
-<!-- Dev notes: quota guard (#31). Default 30/member and 150/server per hour; RetryInfo-based model cooldown. -->
+<!-- Dev notes: quota guard (#31). Default 30/member and 150/server per hour; RetryInfo-based model cooldown. Cost budgets ($0.10/h, $1/day by default; free models only when reached), per-server cost cap, Limits & cost card, spend per server. -->
 
 ## 0.2.0 - Update notes, straight from me
 - From now on, when I get a new version I'll post what's new right here myself.

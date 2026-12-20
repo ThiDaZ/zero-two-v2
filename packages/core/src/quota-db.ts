@@ -34,6 +34,11 @@ export async function hourlyUsage(
   return { member, server };
 }
 
+/** The whole server's replies in the last hour (server page). */
+export async function serverHourlyUsage(db: Db, guildId: string, limit: number, now = new Date()): Promise<WindowUsage> {
+  return windowUsage(db, eq(messages.guildId, guildId), limit, now);
+}
+
 export async function recordQuotaHit(db: Db, hit: { scope: QuotaScope; userId: string; guildId: string | null; limit: number }): Promise<void> {
   await db.insert(quotaHits).values(hit);
 }

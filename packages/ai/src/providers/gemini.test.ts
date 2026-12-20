@@ -25,6 +25,7 @@ vi.mock("@google/genai", () => ({
 }));
 
 const { createGeminiProvider, errorCode, errorMessage } = await import("./gemini");
+const { NoAllowedModelError } = await import("./types");
 const make = () =>
   createGeminiProvider({ apiKey: "test", model: "gemma", fallbackModels: ["lite-a", "lite-b"], retryDelayMs: 1 });
 
@@ -83,9 +84,9 @@ describe("gemini provider fallback chain", () => {
     const rid = (seen[0] as { requestId: string }).requestId;
     expect(rid).toMatch(/^[0-9a-f]{8}$/);
     expect(seen).toEqual([
-      { model: "gemma", ok: false, fallback: false, inputTokens: 0, outputTokens: 0, latencyMs: "number", error: "503", errorMessage: "503 UNAVAILABLE", requestId: rid, gaveUp: false },
-      { model: "lite-a", ok: false, fallback: true, inputTokens: 1000, outputTokens: 5, latencyMs: "number", error: "empty", errorMessage: "Empty response from lite-a (finish: unknown)", requestId: rid, gaveUp: false },
-      { model: "lite-b", ok: true, fallback: true, inputTokens: 1000, outputTokens: 55, latencyMs: "number", error: null, errorMessage: null, requestId: rid, gaveUp: false },
+      { model: "gemma", ok: false, fallback: false, inputTokens: 0, outputTokens: 0, latencyMs: "number", error: "503", errorMessage: "503 UNAVAILABLE", requestId: rid, gaveUp: false, guildId: null, userId: null },
+      { model: "lite-a", ok: false, fallback: true, inputTokens: 1000, outputTokens: 5, latencyMs: "number", error: "empty", errorMessage: "Empty response from lite-a (finish: unknown)", requestId: rid, gaveUp: false, guildId: null, userId: null },
+      { model: "lite-b", ok: true, fallback: true, inputTokens: 1000, outputTokens: 55, latencyMs: "number", error: null, errorMessage: null, requestId: rid, gaveUp: false, guildId: null, userId: null },
     ]);
     seen.length = 0;
     await p.generate("again");
@@ -115,6 +116,38 @@ describe("gemini provider fallback chain", () => {
     script = { gemma: ["busy"] };
     await createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: [], onCall }).generate("x").catch(() => {});
     expect(seen).toEqual([{ model: "gemma", gaveUp: true }]);
+  });
+
+  it("tags every attempt with the server and member", async () => {
+    const seen: { model: string; guildId: string | null; userId: string | null }[] = [];
+    script = { gemma: ["busy"] };
+    await createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: ["lite-a"], onCall: (c) => seen.push(c) }).generate("x", {
+      meta: { guildId: "g1", userId: "u1" },
+    });
+    expect(seen.map((c) => [c.model, c.guildId, c.userId])).toEqual([
+      ["gemma", "g1", "u1"],
+      ["lite-a", "g1", "u1"],
+    ]);
+  });
+
+  it("allowModel restricts the chain (budget → free models only)", async () => {
+    const seen: string[] = [];
+    const p = createGeminiProvider({ apiKey: "t", model: "lite-a", fallbackModels: ["gemma", "lite-b"], retryDelayMs: 1, onCall: (c) => seen.push(c.model) });
+    const freeOnly = { allowModel: (m: string) => m.startsWith("gemma") };
+    expect(await p.generate("x", freeOnly)).toBe('{"reply":"from gemma"}');
+    expect(seen).toEqual(["gemma"]); // lite-a (main) and lite-b skipped
+    // Nothing allowed: a clear error, no calls.
+    seen.length = 0;
+    await expect(p.generate("x", { allowModel: () => false })).rejects.toThrow(NoAllowedModelError);
+    expect(seen).toEqual([]);
+  });
+
+  it("free-only retry round: only allowed fallbacks, in order", async () => {
+    const seen: string[] = [];
+    script = { gemma: ["busy"], "gemma-b": ["busy"] };
+    const p = createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: ["lite-a", "gemma-b"], retryDelayMs: 1, onCall: (c) => seen.push(c.model) });
+    expect(await p.generate("x", { allowModel: (m) => m.startsWith("gemma") })).toBe('{"reply":"from gemma-b"}');
+    expect(seen).toEqual(["gemma", "gemma-b", "gemma-b"]);
   });
 
   it("a throwing onCall never breaks the reply", async () => {

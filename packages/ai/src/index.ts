@@ -3,14 +3,15 @@ import { stageFor, type AwayNews, type ChatContext, type LoreContext, type Peopl
 import { buildPrompt, safetyFor } from "./prompt";
 import { parseModelOutput, type ParsedReply } from "./parse";
 import { createGeminiProvider } from "./providers/gemini";
-import type { OnAiCall, TextProvider } from "./providers/types";
+import type { GenerateOptions, OnAiCall, TextProvider } from "./providers/types";
 
 export { buildPrompt, safetyFor } from "./prompt";
 export { detectSafetyFlags, type SafetyFlags } from "./safety";
 export { parseModelOutput, DISCORD_REPLY_MAX, type ParsedReply } from "./parse";
 export { CHARACTER_NAME } from "./persona/zero-two";
 export { ZERO_TWO_LORE, type LoreSeed } from "./lore/zero-two";
-export type { AiCallRecord, OnAiCall, TextProvider } from "./providers/types";
+export type { AiCallRecord, GenerateOptions, OnAiCall, TextProvider } from "./providers/types";
+export { NoAllowedModelError } from "./providers/types";
 export { createGeminiProvider } from "./providers/gemini";
 
 /** Free-tier models that were up when Gemma was overloaded (checked Dec 2026). */
@@ -43,6 +44,8 @@ export interface GenerateReplyInput {
   inServer: boolean;
   /** Lorebook entries for this message. */
   lore?: LoreContext;
+  /** Passed to the provider: call tagging and model restrictions (budget). */
+  generate?: GenerateOptions;
 }
 
 export async function generateReply(input: GenerateReplyInput): Promise<ParsedReply> {
@@ -62,7 +65,7 @@ export async function generateReply(input: GenerateReplyInput): Promise<ParsedRe
     inServer: input.inServer,
     lore: input.lore,
   });
-  const raw = await input.provider.generate(prompt);
+  const raw = await input.provider.generate(prompt, input.generate);
   const parsed = parseModelOutput(raw);
   // Someone in distress is never punished (or rewarded for leverage) by the score.
   return safety.selfHarm ? { ...parsed, delta: 0 } : parsed;
