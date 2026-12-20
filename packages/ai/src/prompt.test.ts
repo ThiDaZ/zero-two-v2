@@ -166,6 +166,15 @@ describe("buildPrompt: images", () => {
     expect(p).not.toContain("shown after these instructions");
   });
 
+  it("images she couldn't open: say so, alone or next to the ones she can see", () => {
+    const only = buildPrompt({ ...base, message: "", images: { count: 0, visible: true, skipped: 1 } });
+    expect(only).toContain("Alt sent 1 attached file you couldn't open");
+    expect(only).not.toContain("shown after these instructions");
+    const both = buildPrompt({ ...base, images: { count: 1, visible: true, skipped: 2 } });
+    expect(both).toContain("shown after these instructions");
+    expect(both).toContain("Alt also sent 2 attached files you couldn't open");
+  });
+
   it("no section without images; an image-only message gets a placeholder", () => {
     expect(buildPrompt(base)).not.toContain("ATTACHED IMAGES");
     expect(buildPrompt({ ...base, images: { count: 0, visible: true } })).not.toContain("ATTACHED IMAGES");

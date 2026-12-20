@@ -48,6 +48,8 @@ export interface GenerateReplyInput {
   generate?: GenerateOptions;
   /** Images attached to the message (already size/type checked). */
   images?: ImageInput[];
+  /** Image attachments that couldn't be opened (too big, unsupported, download failed). */
+  skippedImages?: number;
 }
 
 export async function generateReply(input: GenerateReplyInput): Promise<ParsedReply> {
@@ -69,7 +71,7 @@ export async function generateReply(input: GenerateReplyInput): Promise<ParsedRe
     awayNews: input.awayNews,
     inServer: input.inServer,
     lore: input.lore,
-    images: images.length ? { count: images.length, visible } : undefined,
+    images: images.length || input.skippedImages ? { count: images.length, visible, skipped: input.skippedImages } : undefined,
   });
   const raw = await input.provider.generate(prompt, { ...input.generate, images: visible ? images : undefined });
   const parsed = parseModelOutput(raw);

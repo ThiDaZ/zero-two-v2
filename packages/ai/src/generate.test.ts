@@ -47,6 +47,13 @@ describe("generateReply images", () => {
     expect(seen[0]!.prompt).toContain("A attached 2 images, but you can't see images right now");
   });
 
+  it("passes skipped images to the prompt even when none could be opened", async () => {
+    const { p, seen } = seeing(true);
+    await generateReply({ provider: p, context: ctx, speakerName: "A", message: "", skippedImages: 1, inServer: true });
+    expect(seen[0]!.opts?.images).toBeUndefined();
+    expect(seen[0]!.prompt).toContain("A sent 1 attached file you couldn't open");
+  });
+
   it("providers without canSeeImages are text only; no images = no image section", async () => {
     const p = fixed('{"reply":"hi"}');
     await generateReply({ provider: p, context: ctx, speakerName: "A", message: "x", images: [img], inServer: true });
