@@ -3,7 +3,8 @@
 import { Alert, Table, Tag, Tooltip, type TableColumnsType } from "antd";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { QuotaHitRow, RecentAiCall, UsageModel, UsageSnapshot, UsageSummary } from "@zt/core";
+import type { BudgetStatus, QuotaHitRow, ServerSpend, RecentAiCall, UsageModel, UsageSnapshot, UsageSummary } from "@zt/core";
+import { BudgetPanel } from "./BudgetPanel";
 import { HelpTip } from "@/components/HelpTip";
 import { PageHeader, Section } from "@/components/Page";
 import { Time } from "@/components/Time";
@@ -47,11 +48,13 @@ export function UsageView({
   error,
   pricesChecked,
   limitHits,
+  budget,
 }: {
   initial: UsageSnapshot | null;
   error: string | null;
   pricesChecked: string;
   limitHits: QuotaHitRow[] | null;
+  budget: { status: BudgetStatus; byServer: ServerSpend[] } | null;
 }) {
   const { snapshot, status } = useLiveUsage(initial);
   if (!snapshot) {
@@ -150,6 +153,26 @@ export function UsageView({
           extra={<span className={styles.liveHint}>Failed attempts and what happened to the reply · click a line for details</span>}
         >
           <ErrorConsole entries={snapshot.errorLog} timeZone={summary.timeZone} counts={errors} />
+        </Section>
+      </div>
+
+      <div className={styles.spaced}>
+        <Section
+          title={
+            <>
+              Budget
+              <HelpTip
+                label="Budget"
+                title="Caps on estimated spend. When one is reached she doesn't stop: she switches to free models (Gemma) until spending drops below it. Per-server caps are on each server's page."
+              />
+            </>
+          }
+        >
+          {budget ? (
+            <BudgetPanel status={budget.status} byServer={budget.byServer} />
+          ) : (
+            <p className={styles.empty}>Could not load the budget. Run pnpm db:migrate (migration 0013).</p>
+          )}
         </Section>
       </div>
 
