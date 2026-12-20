@@ -1,11 +1,12 @@
 "use client";
 
 import { ArrowLeftOutlined } from "@ant-design/icons";
-import { Alert, App, Button, Checkbox, Input, InputNumber, Radio, Select, Switch } from "antd";
+import { Alert, App, Button, Checkbox, Input, InputNumber, Progress, Radio, Select, Switch, Tag } from "antd";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import type { GuildDetail } from "@zt/core";
+import type { GuildDetail, ServerLimitDetails } from "@zt/core";
+import { BUDGET_RANGE, formatUsd } from "@zt/core/budget";
 import {
   COOLDOWN_MAX,
   COOLDOWN_MIN,
@@ -28,13 +29,12 @@ import { MemberAvatar } from "@/components/MemberAvatar";
 import { PageHeader, Section } from "@/components/Page";
 import { ServerIcon } from "@/components/ServerIcon";
 import { Time } from "@/components/Time";
+import { digitsUpTo, moneyUpTo } from "@/lib/inputGuards";
 import { setAnnounceChannelAction } from "@/server/announcementActions";
 import { saveGuildSettingsAction } from "@/server/guildActions";
 import styles from "./ServerDetail.module.css";
 
 const int = new Intl.NumberFormat("en-US");
-/** Digits only, checked as you type (InputNumber alone only fixes it on blur). */
-const DIGIT_KEYS = /^[0-9]$|^(Backspace|Delete|Tab|Arrow\w+|Home|End|Enter)$/;
 
 const settingsOf = (g: GuildDetail["guild"]): ReplySettings => ({
   replyMode: g.replyMode,
@@ -44,28 +44,22 @@ const settingsOf = (g: GuildDetail["guild"]): ReplySettings => ({
   cooldownSeconds: g.cooldownSeconds,
   memberHourlyLimit: g.memberHourlyLimit,
   serverHourlyLimit: g.serverHourlyLimit,
+  serverHourlyBudgetUsd: g.serverHourlyBudgetUsd,
 });
 
-/** Digits only, and never above `max`, checked per keystroke and paste (InputNumber only clamps on blur). */
-const digitsUpTo = (max: number) => {
-  const next = (el: HTMLInputElement, insert: string) =>
-    el.value.slice(0, el.selectionStart ?? el.value.length) + insert + el.value.slice(el.selectionEnd ?? el.value.length);
-  return {
-    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.ctrlKey || e.metaKey) return;
-      if (!DIGIT_KEYS.test(e.key)) return e.preventDefault();
-      if (/^[0-9]$/.test(e.key) && Number(next(e.currentTarget, e.key)) > max) e.preventDefault();
-    },
-    onPaste: (e: React.ClipboardEvent<HTMLInputElement>) => {
-      const text = e.clipboardData.getData("text").trim();
-      if (!/^\d+$/.test(text) || Number(next(e.currentTarget, text)) > max) e.preventDefault();
-    },
-  };
-};
+
 
 const same = (a: ReplySettings, b: ReplySettings) => JSON.stringify(a) === JSON.stringify(b);
 
-export function ServerDetailView({ detail, rejoin }: { detail: GuildDetail; rejoin: { url: string | null; permissions: string[] } }) {
+export function ServerDetailView({
+  detail,
+  limits,
+  rejoin,
+}: {
+  detail: GuildDetail;
+  limits: ServerLimitDetails | null;
+  rejoin: { url: string | null; permissions: string[] };
+}) {
   const { guild, members } = detail;
   const { message } = App.useApp();
   const router = useRouter();
@@ -298,12 +292,7 @@ export function ServerDetailView({ detail, rejoin }: { detail: GuildDetail; rejo
                     setCooldownText(typeof v === "number" ? v : null);
                     if (typeof v === "number") setForm((f) => ({ ...f, cooldownSeconds: v }));
                   }}
-                  onKeyDown={(e) => {
-                    if (!e.ctrlKey && !e.metaKey && !DIGIT_KEYS.test(e.key)) e.preventDefault();
-                  }}
-                  onPaste={(e) => {
-                    if (!/^\d+$/.test(e.clipboardData.getData("text").trim())) e.preventDefault();
-                  }}
+                  {...digitsUpTo(COOLDOWN_MAX)}
                   style={{ width: 120 }}
                 />
                 <p className={styles.help}>Per person, {COOLDOWN_MIN}–{COOLDOWN_MAX}s.</p>
@@ -350,10 +339,34 @@ export function ServerDetailView({ detail, rejoin }: { detail: GuildDetail; rejo
                       style={{ width: 170 }}
                     />
                   </label>
+                  <label className={styles.limitField}>
+                    <span className={styles.limitLabel}>
+                      Cost cap
+                      <HelpTip
+                        label="Cost cap"
+                        title="Estimated spend per hour for this server, at paid rates. Once reached, she only uses free models (Gemma) here until the hour frees up, so she keeps chatting. On the free tier your real cost is $0. Empty = no cap for this server (the global budget on the Usage page still applies)."
+                      />
+                    </span>
+                    <InputNumber
+                      aria-label="Cost cap per hour in dollars"
+                      min={BUDGET_RANGE.min}
+                      max={BUDGET_RANGE.max}
+                      step={0.01}
+                      precision={2}
+                      value={form.serverHourlyBudgetUsd}
+                      placeholder="No cap"
+                      prefix="$"
+                      suffix="/ hour"
+                      disabled={pending}
+                      onChange={(v) => set({ serverHourlyBudgetUsd: typeof v === "number" ? v : null })}
+                      {...moneyUpTo(BUDGET_RANGE.max)}
+                      style={{ width: 170 }}
+                    />
+                  </label>
                 </div>
                 <p className={styles.help}>
-                  Member {MEMBER_LIMIT_RANGE.min}–{MEMBER_LIMIT_RANGE.max}, server {SERVER_LIMIT_RANGE.min}–{SERVER_LIMIT_RANGE.max}. DMs use the
-                  default member limit.
+                  Member {MEMBER_LIMIT_RANGE.min}–{MEMBER_LIMIT_RANGE.max}, server {SERVER_LIMIT_RANGE.min}–{SERVER_LIMIT_RANGE.max}, cost cap $
+                  {BUDGET_RANGE.min}–${BUDGET_RANGE.max}. DMs use the default member limit.
                 </p>
               </div>
             </div>
@@ -361,6 +374,8 @@ export function ServerDetailView({ detail, rejoin }: { detail: GuildDetail; rejo
         </div>
 
         <div className={styles.side}>
+          {limits && <LimitsCard d={limits} />}
+
           <AnnounceChannel guildId={guild.id} value={guild.announceChannelId} options={channelOptions} />
 
           <Section
@@ -405,6 +420,97 @@ export function ServerDetailView({ detail, rejoin }: { detail: GuildDetail; rejo
         </div>
       </div>
     </>
+  );
+}
+
+function minutesUntil(d: Date | string): number {
+  return Math.max(1, Math.ceil((new Date(d).getTime() - Date.now()) / 60_000));
+}
+
+/** Live view of this server's hourly limits and estimated cost (saved settings, not the unsaved form). */
+function LimitsCard({ d }: { d: ServerLimitDetails }) {
+  const pct = (n: number, of: number) => Math.min(100, Math.round((n / Math.max(of, 1)) * 100));
+  const repliesFull = d.replies.count >= d.replies.limit;
+  const overBudget = d.budget !== null && d.cost.hour >= d.budget;
+  return (
+    <Section
+      title={
+        <>
+          Limits &amp; cost
+          <HelpTip
+            label="Limits and cost"
+            title="Live numbers for the last 60 minutes (rolling, not on the hour) using the saved settings. Cost is estimated at paid rates from the tokens used; on the free tier you pay $0. Refresh the page to update."
+          />
+        </>
+      }
+    >
+      <div className={styles.lc}>
+        <div>
+          <div className={styles.lcRow}>
+            <span className={styles.lcLabel}>Replies this hour</span>
+            <span className={styles.lcValue}>
+              {int.format(d.replies.count)} / {int.format(d.replies.limit)}
+              {d.replies.isDefault && <span className={styles.lcMuted}> default</span>}
+            </span>
+          </div>
+          <Progress percent={pct(d.replies.count, d.replies.limit)} showInfo={false}
+            strokeColor={repliesFull ? "var(--zt-negative)" : "var(--zt-accent)"}
+            railColor="var(--zt-divider)"
+            size="small"
+          />
+          <p className={styles.help}>
+            {repliesFull && d.replies.freesAt
+              ? `Limit reached: she's quiet here for about ${minutesUntil(d.replies.freesAt)} more min.`
+              : `Per member: ${d.memberLimit.limit} / hour${d.memberLimit.isDefault ? " (default)" : ""}.`}
+          </p>
+        </div>
+
+        <div>
+          <span className={styles.lcLabel}>Most active this hour</span>
+          {d.topMembers.length ? (
+            <ul className={styles.lcTop}>
+              {d.topMembers.map((m) => (
+                <li key={m.userId}>
+                  <Link href={`/users/${m.userId}`}>{m.name}</Link>
+                  <span className={m.count >= d.memberLimit.limit ? styles.lcFull : styles.lcMuted}>
+                    {m.count} / {d.memberLimit.limit}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={styles.help}>Nobody talked to her here in the last hour.</p>
+          )}
+        </div>
+
+        <div>
+          <div className={styles.lcRow}>
+            <span className={styles.lcLabel}>Estimated cost</span>
+            {overBudget && <Tag color="gold">Free models only</Tag>}
+          </div>
+          <div className={styles.lcCost}>
+            <span>
+              <strong>{formatUsd(d.cost.hour)}</strong> this hour
+            </span>
+            <span>
+              <strong>{formatUsd(d.cost.day)}</strong> last 24 h
+            </span>
+          </div>
+          {d.budget !== null ? (
+            <>
+              <Progress percent={pct(d.cost.hour, d.budget)} showInfo={false}
+                strokeColor={overBudget ? "var(--zt-negative)" : "var(--zt-accent)"}
+                railColor="var(--zt-divider)"
+                size="small"
+              />
+              <p className={styles.help}>Cost cap {formatUsd(d.budget)} / hour.</p>
+            </>
+          ) : (
+            <p className={styles.help}>No cost cap for this server. The global budget is on the Usage page.</p>
+          )}
+        </div>
+      </div>
+    </Section>
   );
 }
 

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getGuildDetail, getGuildName } from "@zt/core";
+import { getGuildDetail, getGuildName, getServerLimitDetails, type ServerLimitDetails } from "@zt/core";
 import { getDb } from "@zt/db";
 import { isAdmin, requireAdmin } from "@/server/guard";
 import { BOT_PERMISSION_LABELS, inviteUrl, readClientId } from "@/server/invite";
@@ -26,5 +26,12 @@ export default async function ServerPage({ params }: { params: Promise<{ id: str
   const clientId = readClientId();
   // Only needed to add her back to a server she was removed from (preselects this server).
   const rejoinUrl = detail.guild.leftAt && clientId ? inviteUrl(clientId, detail.guild.id) : null;
-  return <ServerDetailView detail={detail} rejoin={{ url: rejoinUrl, permissions: BOT_PERMISSION_LABELS }} />;
+  // Live numbers for the Limits card; a failure here shouldn't hide the page.
+  let limits: ServerLimitDetails | null = null;
+  try {
+    limits = await getServerLimitDetails(getDb(), id, detail.guild);
+  } catch (err) {
+    console.error("[admin] server limits", err);
+  }
+  return <ServerDetailView detail={detail} limits={limits} rejoin={{ url: rejoinUrl, permissions: BOT_PERMISSION_LABELS }} />;
 }

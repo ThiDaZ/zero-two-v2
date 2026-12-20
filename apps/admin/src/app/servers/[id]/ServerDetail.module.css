@@ -250,6 +250,69 @@
 }
 
 /* ── Side ──────────────────────────────────── */
+.lc {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.lcRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lcLabel {
+  font-weight: 500;
+  color: var(--zt-text);
+}
+
+.lcValue {
+  font-variant-numeric: tabular-nums;
+}
+
+.lcMuted {
+  color: var(--zt-muted);
+  font-size: 13px;
+}
+
+.lcFull {
+  color: var(--zt-negative);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.lcTop {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lcTop li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.lcTop li + li {
+  border-top: 1px solid var(--zt-divider);
+}
+
+.lcCost {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 4px 0 6px;
+  color: var(--zt-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.lcCost strong {
+  color: var(--zt-text);
+}
 .tester {
   display: flex;
   flex-direction: column;
