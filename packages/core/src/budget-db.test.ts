@@ -35,6 +35,7 @@ describe("budget DB", () => {
       call({ model: "gemma-4-26b-a4b-it", guildId: "g1", createdAt: ago(5) }), // free
       call({ model: "mystery-model", guildId: "g1", createdAt: ago(5) }), // unknown price
       call({ guildId: "g1", createdAt: ago(60 * 30) }), // older than a day
+      call({ model: "gemma-4-26b-a4b-it", createdAt: ago(20) }), // before migration 0013: no server, no member
     ]);
     const msg = (userId: string, min: number) => ({ userId, guildId: "g1", channelId: "c", role: "user" as const, content: "x", createdAt: ago(min) });
     await db.insert(messages).values([msg("u1", 5), msg("u1", 15), msg("u1", 25), msg("u2", 35)]);
@@ -71,9 +72,10 @@ describe("budget DB", () => {
     expect(d.cost.day).toBeCloseTo(2 * lite1M);
     expect(d.budget).toBe(0.3);
     const by = await spendByServer(db, now);
-    expect(by.map((r) => [r.guildName, Number(r.usd.toFixed(4))])).toEqual([
-      ["Guild One", Number((2 * lite1M).toFixed(4))],
-      [null, Number(lite1M.toFixed(4))],
+    expect(by.map((r) => [r.kind, r.guildName, Number(r.usd.toFixed(4))])).toEqual([
+      ["server", "Guild One", Number((2 * lite1M).toFixed(4))],
+      ["dm", null, Number(lite1M.toFixed(4))],
+      ["untagged", null, 0],
     ]);
   });
 });

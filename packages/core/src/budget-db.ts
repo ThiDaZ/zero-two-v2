@@ -149,13 +149,22 @@ export async function getServerLimitDetails(
   };
 }
 
-/** Spend per server in the last 24 hours (Usage page). DMs grouped as null. */
-export async function spendByServer(db: Db, now = new Date()): Promise<{ guildId: string | null; guildName: string | null; usd: number }[]> {
+export interface ServerSpend {
+  /** "dm": DMs (member known, no server). "untagged": calls from before migration 0013. */
+  kind: "server" | "dm" | "untagged";
+  guildId: string | null;
+  guildName: string | null;
+  usd: number;
+}
+
+/** Spend per server in the last 24 hours (Usage page). */
+export async function spendByServer(db: Db, now = new Date()): Promise<ServerSpend[]> {
   const since = new Date(now.getTime() - DAY).toISOString();
   const rows = await db
     .select({
       guildId: aiCalls.guildId,
       guildName: guilds.name,
+      dm: sql<boolean>`${aiCalls.guildId} is null and ${aiCalls.userId} is not null`,
       model: aiCalls.model,
       input: sql<number>`sum(${aiCalls.inputTokens})::int`,
       output: sql<number>`sum(${aiCalls.outputTokens})::int`,
@@ -163,11 +172,12 @@ export async function spendByServer(db: Db, now = new Date()): Promise<{ guildId
     .from(aiCalls)
     .leftJoin(guilds, eq(guilds.id, aiCalls.guildId))
     .where(sql`${aiCalls.createdAt} > ${since}::timestamptz`)
-    .groupBy(aiCalls.guildId, guilds.name, aiCalls.model);
-  const by = new Map<string, { guildId: string | null; guildName: string | null; usd: number }>();
+    .groupBy(aiCalls.guildId, guilds.name, sql`${aiCalls.guildId} is null and ${aiCalls.userId} is not null`, aiCalls.model);
+  const by = new Map<string, ServerSpend>();
   for (const r of rows) {
-    const k = r.guildId ?? "dm";
-    const e = by.get(k) ?? { guildId: r.guildId, guildName: r.guildName, usd: 0 };
+    const kind = r.guildId ? "server" : r.dm ? "dm" : "untagged";
+    const k = r.guildId ?? kind;
+    const e = by.get(k) ?? { kind, guildId: r.guildId, guildName: r.guildName, usd: 0 };
     e.usd += estimateCost(r.model, r.input, r.output) ?? 0;
     by.set(k, e);
   }
