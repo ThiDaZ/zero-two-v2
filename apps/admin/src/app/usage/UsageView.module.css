@@ -13,7 +13,7 @@
 /* ── Stats row (same pattern as the member page) ── */
 .stats {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 1px;
   margin: 0 0 24px;
   background: var(--zt-border);
@@ -380,7 +380,11 @@
 
 @media (max-width: 1180px) {
   .stats {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  /* 7 cards: the last one fills the second row (4 + 3 → 4 + 4 cells), also in 2 columns below */
+  .stats > div:last-child {
+    grid-column: span 2;
   }
 }
 

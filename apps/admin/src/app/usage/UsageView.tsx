@@ -126,6 +126,21 @@ export function UsageView({
             {compact.format(totals.inputTokens)} in · {compact.format(totals.outputTokens)} out
           </dd>
         </div>
+        <div>
+          <dt>
+            <Tooltip title="Replies where she looked at images members sent. Images make the prompt bigger, so these cost more tokens than text replies.">
+              <span className={styles.hint}>Image replies</span>
+            </Tooltip>
+          </dt>
+          <dd className={styles.big}>
+            <Flash value={totals.imageReplies}>{int.format(totals.imageReplies)}</Flash>
+          </dd>
+          <dd className={styles.sub}>
+            {totals.imageReplies
+              ? `${usd(totals.imageCost)} · ${int.format(totals.avgTokensPerImageReply)} tok each`
+              : "none in 30 days"}
+          </dd>
+        </div>
       </dl>
 
       {totals.unpricedModels.length > 0 && (
@@ -290,6 +305,12 @@ function ModelTable({ models }: { models: UsageModel[] }) {
     },
     { title: "Replies", dataIndex: "replies", align: "right", render: (n: number) => <span className={styles.num}>{int.format(n)}</span> },
     {
+      title: "With images",
+      dataIndex: "imageReplies",
+      align: "right",
+      render: (n: number) => <span className={`${styles.num} ${n ? "" : styles.muted}`}>{int.format(n)}</span>,
+    },
+    {
       title: "Failed",
       dataIndex: "failed",
       align: "right",
@@ -320,7 +341,7 @@ function ModelTable({ models }: { models: UsageModel[] }) {
       columns={columns}
       dataSource={models}
       pagination={false}
-      scroll={{ x: 560 }}
+      scroll={{ x: 660 }}
       locale={{ emptyText: "No calls yet." }}
     />
   );
@@ -398,6 +419,7 @@ function RecentCalls({ calls }: { calls: RecentAiCall[] }) {
           <span className={styles.model}>
             <code>{c.model}</code>
             {c.fallback && c.ok && <span className={styles.tagFallback}>fallback</span>}
+            {c.images > 0 && <span className={styles.tagFallback}>{c.images === 1 ? "1 image" : `${c.images} images`}</span>}
           </span>
           <span className={c.ok ? styles.okText : styles.warn}>{c.ok ? "Replied" : (ERROR_LABEL[c.error ?? ""] ?? c.error ?? "Failed")}</span>
           <span className={`${styles.num} ${styles.right}`}>{c.ok ? `${int.format(c.inputTokens + c.outputTokens)} tok` : "–"}</span>
