@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateReply, type TextProvider } from "./index";
+import { generateReply, type GenerateOptions, type TextProvider } from "./index";
 
 const ctx = { user: { affection: 0 }, facts: [], impressions: [], history: [] } as never;
 const fixed = (raw: string): TextProvider & { prompts: string[] } => {
@@ -18,5 +18,40 @@ describe("generateReply safety", () => {
   it("leaves the score alone otherwise", async () => {
     const r = await generateReply({ provider: fixed('{"reply":"boring","delta":-3}'), context: ctx, speakerName: "A", message: "hi", inServer: true });
     expect(r.delta).toBe(-3);
+  });
+});
+
+describe("generateReply images", () => {
+  const img = { mimeType: "image/jpeg" as const, data: "aGk=" };
+  const seeing = (canSee: boolean) => {
+    const seen: { prompt: string; opts?: GenerateOptions }[] = [];
+    const p: TextProvider = {
+      name: "fake",
+      canSeeImages: () => canSee,
+      generate: async (prompt, opts) => (seen.push({ prompt, opts }), '{"reply":"cute meme","delta":1}'),
+    };
+    return { p, seen };
+  };
+
+  it("sends the images and tells her they're attached when a model can see them", async () => {
+    const { p, seen } = seeing(true);
+    await generateReply({ provider: p, context: ctx, speakerName: "A", message: "", images: [img], inServer: true, generate: { meta: { guildId: "g", userId: "u" } } });
+    expect(seen[0]!.opts).toEqual({ meta: { guildId: "g", userId: "u" }, images: [img] });
+    expect(seen[0]!.prompt).toContain("A attached an image, shown after these instructions");
+  });
+
+  it("drops the images and says she can't see them otherwise", async () => {
+    const { p, seen } = seeing(false);
+    await generateReply({ provider: p, context: ctx, speakerName: "A", message: "lol", images: [img, img], inServer: true });
+    expect(seen[0]!.opts?.images).toBeUndefined();
+    expect(seen[0]!.prompt).toContain("A attached 2 images, but you can't see images right now");
+  });
+
+  it("providers without canSeeImages are text only; no images = no image section", async () => {
+    const p = fixed('{"reply":"hi"}');
+    await generateReply({ provider: p, context: ctx, speakerName: "A", message: "x", images: [img], inServer: true });
+    expect(p.prompts[0]).toContain("can't see images right now");
+    await generateReply({ provider: p, context: ctx, speakerName: "A", message: "x", inServer: true });
+    expect(p.prompts[1]).not.toContain("ATTACHED IMAGES");
   });
 });
