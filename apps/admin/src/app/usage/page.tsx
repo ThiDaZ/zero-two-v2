@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getUsageSnapshot, PRICES_CHECKED, type UsageSnapshot } from "@zt/core";
+import { getUsageSnapshot, listQuotaHits, PRICES_CHECKED, type QuotaHitRow, type UsageSnapshot } from "@zt/core";
 import { getDb } from "@zt/db";
 import { requireAdmin } from "@/server/guard";
 import { USAGE_TIME_ZONE } from "@/server/usageConfig";
@@ -19,5 +19,12 @@ export default async function UsagePage() {
     console.error("[admin] usage", err);
     error = "Could not load usage. Run pnpm db:migrate (migration 0005).";
   }
-  return <UsageView initial={snapshot} error={error} pricesChecked={PRICES_CHECKED} />;
+  // Separate from the snapshot: a missing migration here shouldn't hide the rest of the page.
+  let limitHits: QuotaHitRow[] | null = null;
+  try {
+    limitHits = await listQuotaHits(getDb(), 7);
+  } catch (err) {
+    console.error("[admin] quota hits", err);
+  }
+  return <UsageView initial={snapshot} error={error} pricesChecked={PRICES_CHECKED} limitHits={limitHits} />;
 }
