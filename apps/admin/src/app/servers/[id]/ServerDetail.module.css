@@ -225,6 +225,30 @@
   white-space: nowrap;
 }
 
+/* Spans both columns of .row2, under the name switch and the cooldown. */
+.limits {
+  grid-column: 1 / -1;
+  padding-top: 20px;
+  border-top: 1px solid var(--zt-divider);
+}
+
+.limitRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+
+.limitField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.limitLabel {
+  font-size: 13.5px;
+  color: var(--zt-muted);
+}
+
 /* ── Side ──────────────────────────────────── */
 .tester {
   display: flex;

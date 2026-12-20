@@ -15,6 +15,12 @@ import {
   validateGuildSettings,
   type ReplySettings,
 } from "@zt/core/reply-rules";
+import {
+  DEFAULT_MEMBER_HOURLY_LIMIT,
+  DEFAULT_SERVER_HOURLY_LIMIT,
+  MEMBER_LIMIT_RANGE,
+  SERVER_LIMIT_RANGE,
+} from "@zt/core/quota";
 import { StageTag } from "@/components/Affection";
 import { HelpTip } from "@/components/HelpTip";
 import { InviteButton } from "@/components/InviteButton";
@@ -36,7 +42,18 @@ const settingsOf = (g: GuildDetail["guild"]): ReplySettings => ({
   ignoredChannelIds: g.ignoredChannelIds,
   respondToName: g.respondToName,
   cooldownSeconds: g.cooldownSeconds,
+  memberHourlyLimit: g.memberHourlyLimit,
+  serverHourlyLimit: g.serverHourlyLimit,
 });
+
+const digitsOnly = {
+  onKeyDown: (e: React.KeyboardEvent) => {
+    if (!e.ctrlKey && !e.metaKey && !DIGIT_KEYS.test(e.key)) e.preventDefault();
+  },
+  onPaste: (e: React.ClipboardEvent) => {
+    if (!/^\d+$/.test(e.clipboardData.getData("text").trim())) e.preventDefault();
+  },
+};
 
 const same = (a: ReplySettings, b: ReplySettings) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -282,6 +299,54 @@ export function ServerDetailView({ detail, rejoin }: { detail: GuildDetail; rejo
                   style={{ width: 120 }}
                 />
                 <p className={styles.help}>Per person, {COOLDOWN_MIN}–{COOLDOWN_MAX}s.</p>
+              </div>
+
+              <div className={styles.limits}>
+                <span className={styles.label}>
+                  Hourly limits
+                  <HelpTip
+                    label="Hourly limits"
+                    title="Protects the shared free AI quota: once someone (or the whole server) reaches the limit, she says so once, in character, then stays quiet until the hour frees up. Counts her replies in the last 60 minutes. Leave empty to use the default."
+                  />
+                </span>
+                <div className={styles.limitRow}>
+                  <label className={styles.limitField}>
+                    <span className={styles.limitLabel}>Per member</span>
+                    <InputNumber
+                      aria-label="Replies per member per hour"
+                      min={MEMBER_LIMIT_RANGE.min}
+                      max={MEMBER_LIMIT_RANGE.max}
+                      precision={0}
+                      value={form.memberHourlyLimit}
+                      placeholder={`${DEFAULT_MEMBER_HOURLY_LIMIT} (default)`}
+                      suffix="/ hour"
+                      disabled={pending}
+                      onChange={(v) => set({ memberHourlyLimit: typeof v === "number" ? v : null })}
+                      {...digitsOnly}
+                      style={{ width: 170 }}
+                    />
+                  </label>
+                  <label className={styles.limitField}>
+                    <span className={styles.limitLabel}>Whole server</span>
+                    <InputNumber
+                      aria-label="Replies per server per hour"
+                      min={SERVER_LIMIT_RANGE.min}
+                      max={SERVER_LIMIT_RANGE.max}
+                      precision={0}
+                      value={form.serverHourlyLimit}
+                      placeholder={`${DEFAULT_SERVER_HOURLY_LIMIT} (default)`}
+                      suffix="/ hour"
+                      disabled={pending}
+                      onChange={(v) => set({ serverHourlyLimit: typeof v === "number" ? v : null })}
+                      {...digitsOnly}
+                      style={{ width: 170 }}
+                    />
+                  </label>
+                </div>
+                <p className={styles.help}>
+                  Member {MEMBER_LIMIT_RANGE.min}–{MEMBER_LIMIT_RANGE.max}, server {SERVER_LIMIT_RANGE.min}–{SERVER_LIMIT_RANGE.max}. DMs use the
+                  default member limit.
+                </p>
               </div>
             </div>
           </Section>
