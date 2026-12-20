@@ -81,6 +81,9 @@ export async function getReplySettings(db: Db, guildId: string, now = Date.now()
       ignoredChannelIds: guilds.ignoredChannelIds,
       respondToName: guilds.respondToName,
       cooldownSeconds: guilds.cooldownSeconds,
+      memberHourlyLimit: guilds.memberHourlyLimit,
+      serverHourlyLimit: guilds.serverHourlyLimit,
+      serverHourlyBudgetUsd: guilds.serverHourlyBudgetUsd,
     })
     .from(guilds)
     .where(eq(guilds.id, guildId));

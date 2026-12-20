@@ -3,15 +3,16 @@ import { stageFor, type AwayNews, type ChatContext, type LoreContext, type Peopl
 import { buildPrompt, safetyFor } from "./prompt";
 import { parseModelOutput, type ParsedReply } from "./parse";
 import { createGeminiProvider } from "./providers/gemini";
-import type { OnAiCall, TextProvider } from "./providers/types";
+import type { GenerateOptions, ImageInput, OnAiCall, TextProvider } from "./providers/types";
 
 export { buildPrompt, safetyFor } from "./prompt";
 export { detectSafetyFlags, type SafetyFlags } from "./safety";
 export { parseModelOutput, DISCORD_REPLY_MAX, type ParsedReply } from "./parse";
 export { CHARACTER_NAME } from "./persona/zero-two";
 export { ZERO_TWO_LORE, type LoreSeed } from "./lore/zero-two";
-export type { AiCallRecord, OnAiCall, TextProvider } from "./providers/types";
-export { createGeminiProvider } from "./providers/gemini";
+export type { AiCallRecord, GenerateOptions, ImageInput, OnAiCall, TextProvider } from "./providers/types";
+export { NoAllowedModelError } from "./providers/types";
+export { createGeminiProvider, defaultSupportsImages } from "./providers/gemini";
 
 /** Free-tier models that were up when Gemma was overloaded (checked Dec 2026). */
 const DEFAULT_FALLBACKS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemma-4-31b-it"];
@@ -43,11 +44,20 @@ export interface GenerateReplyInput {
   inServer: boolean;
   /** Lorebook entries for this message. */
   lore?: LoreContext;
+  /** Passed to the provider: call tagging and model restrictions (budget). */
+  generate?: GenerateOptions;
+  /** Images attached to the message (already size/type checked). */
+  images?: ImageInput[];
+  /** Image attachments that couldn't be opened (too big, unsupported, download failed). */
+  skippedImages?: number;
 }
 
 export async function generateReply(input: GenerateReplyInput): Promise<ParsedReply> {
   const { user, facts, impressions, history } = input.context;
   const safety = safetyFor({ message: input.message, facts, history });
+  // No image-capable model allowed (e.g. config): she answers the text and says she can't see it.
+  const images = input.images ?? [];
+  const visible = images.length > 0 && (input.provider.canSeeImages?.(input.generate) ?? false);
   const prompt = buildPrompt({
     safety,
     speakerName: input.speakerName,
@@ -61,8 +71,9 @@ export async function generateReply(input: GenerateReplyInput): Promise<ParsedRe
     awayNews: input.awayNews,
     inServer: input.inServer,
     lore: input.lore,
+    images: images.length || input.skippedImages ? { count: images.length, visible, skipped: input.skippedImages } : undefined,
   });
-  const raw = await input.provider.generate(prompt);
+  const raw = await input.provider.generate(prompt, { ...input.generate, images: visible ? images : undefined });
   const parsed = parseModelOutput(raw);
   // Someone in distress is never punished (or rewarded for leverage) by the score.
   return safety.selfHarm ? { ...parsed, delta: 0 } : parsed;

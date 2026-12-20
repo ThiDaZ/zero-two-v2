@@ -1,10 +1,13 @@
 "use client";
 
-import { Alert, Table, Tooltip, type TableColumnsType } from "antd";
+import { Alert, Table, Tag, Tooltip, type TableColumnsType } from "antd";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { RecentAiCall, UsageModel, UsageSnapshot, UsageSummary } from "@zt/core";
+import type { BudgetStatus, QuotaHitRow, ServerSpend, RecentAiCall, UsageModel, UsageSnapshot, UsageSummary } from "@zt/core";
+import { BudgetPanel } from "./BudgetPanel";
+import { HelpTip } from "@/components/HelpTip";
 import { PageHeader, Section } from "@/components/Page";
+import { Time } from "@/components/Time";
 import { timeAgo } from "@/lib/format";
 import { ErrorConsole } from "./ErrorConsole";
 import { useLiveUsage, type LiveStatus } from "./useLiveUsage";
@@ -40,7 +43,19 @@ const shortDay = (iso: string) => {
   return new Date(Date.UTC(y!, m! - 1, d!)).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 };
 
-export function UsageView({ initial, error, pricesChecked }: { initial: UsageSnapshot | null; error: string | null; pricesChecked: string }) {
+export function UsageView({
+  initial,
+  error,
+  pricesChecked,
+  limitHits,
+  budget,
+}: {
+  initial: UsageSnapshot | null;
+  error: string | null;
+  pricesChecked: string;
+  limitHits: QuotaHitRow[] | null;
+  budget: { status: BudgetStatus; byServer: ServerSpend[] } | null;
+}) {
   const { snapshot, status } = useLiveUsage(initial);
   if (!snapshot) {
     return (
@@ -111,6 +126,21 @@ export function UsageView({ initial, error, pricesChecked }: { initial: UsageSna
             {compact.format(totals.inputTokens)} in · {compact.format(totals.outputTokens)} out
           </dd>
         </div>
+        <div>
+          <dt>
+            <Tooltip title="Replies where she looked at images members sent. Images make the prompt bigger, so these cost more tokens than text replies.">
+              <span className={styles.hint}>Image replies</span>
+            </Tooltip>
+          </dt>
+          <dd className={styles.big}>
+            <Flash value={totals.imageReplies}>{int.format(totals.imageReplies)}</Flash>
+          </dd>
+          <dd className={styles.sub}>
+            {totals.imageReplies
+              ? `${usd(totals.imageCost)} · ${int.format(totals.avgTokensPerImageReply)} tok each`
+              : "none in 30 days"}
+          </dd>
+        </div>
       </dl>
 
       {totals.unpricedModels.length > 0 && (
@@ -138,6 +168,43 @@ export function UsageView({ initial, error, pricesChecked }: { initial: UsageSna
           extra={<span className={styles.liveHint}>Failed attempts and what happened to the reply · click a line for details</span>}
         >
           <ErrorConsole entries={snapshot.errorLog} timeZone={summary.timeZone} counts={errors} />
+        </Section>
+      </div>
+
+      <div className={styles.spaced}>
+        <Section
+          title={
+            <>
+              Budget
+              <HelpTip
+                label="Budget"
+                title="Caps on estimated spend. When one is reached she doesn't stop: she switches to free models (Gemma) until spending drops below it. Per-server caps are on each server's page."
+              />
+            </>
+          }
+        >
+          {budget ? (
+            <BudgetPanel status={budget.status} byServer={budget.byServer} />
+          ) : (
+            <p className={styles.empty}>Could not load the budget. Run pnpm db:migrate (migration 0013).</p>
+          )}
+        </Section>
+      </div>
+
+      <div className={styles.spaced}>
+        <Section
+          title={
+            <>
+              Hourly limits hit
+              <HelpTip
+                label="Hourly limits hit"
+                title="Times someone reached a reply limit in the last 7 days. She told them once, in character, then stayed quiet until the hour freed up. Change the limits on each server's page."
+              />
+            </>
+          }
+          flush
+        >
+          <LimitHits rows={limitHits} />
         </Section>
       </div>
 
@@ -238,6 +305,12 @@ function ModelTable({ models }: { models: UsageModel[] }) {
     },
     { title: "Replies", dataIndex: "replies", align: "right", render: (n: number) => <span className={styles.num}>{int.format(n)}</span> },
     {
+      title: "With images",
+      dataIndex: "imageReplies",
+      align: "right",
+      render: (n: number) => <span className={`${styles.num} ${n ? "" : styles.muted}`}>{int.format(n)}</span>,
+    },
+    {
       title: "Failed",
       dataIndex: "failed",
       align: "right",
@@ -268,7 +341,7 @@ function ModelTable({ models }: { models: UsageModel[] }) {
       columns={columns}
       dataSource={models}
       pagination={false}
-      scroll={{ x: 560 }}
+      scroll={{ x: 660 }}
       locale={{ emptyText: "No calls yet." }}
     />
   );
@@ -346,6 +419,7 @@ function RecentCalls({ calls }: { calls: RecentAiCall[] }) {
           <span className={styles.model}>
             <code>{c.model}</code>
             {c.fallback && c.ok && <span className={styles.tagFallback}>fallback</span>}
+            {c.images > 0 && <span className={styles.tagFallback}>{c.images === 1 ? "1 image" : `${c.images} images`}</span>}
           </span>
           <span className={c.ok ? styles.okText : styles.warn}>{c.ok ? "Replied" : (ERROR_LABEL[c.error ?? ""] ?? c.error ?? "Failed")}</span>
           <span className={`${styles.num} ${styles.right}`}>{c.ok ? `${int.format(c.inputTokens + c.outputTokens)} tok` : "–"}</span>
@@ -353,5 +427,42 @@ function RecentCalls({ calls }: { calls: RecentAiCall[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function LimitHits({ rows }: { rows: QuotaHitRow[] | null }) {
+  if (!rows) return <p className={styles.empty}>Could not load limit hits. Run pnpm db:migrate (migration 0012).</p>;
+  const columns: TableColumnsType<QuotaHitRow> = [
+    {
+      title: "Limit",
+      key: "scope",
+      width: 130,
+      render: (_, r) => (r.scope === "member" ? <Tag color="gold">Per member</Tag> : <Tag color="volcano">Whole server</Tag>),
+    },
+    {
+      title: "Where",
+      key: "where",
+      render: (_, r) =>
+        r.guildId ? <Link href={`/servers/${r.guildId}`}>{r.guildName ?? r.guildId}</Link> : <span className={styles.muted}>DMs</span>,
+    },
+    {
+      title: "Who",
+      key: "who",
+      responsive: ["sm"],
+      render: (_, r) =>
+        r.userId ? <Link href={`/users/${r.userId}`}>{r.userName ?? r.userId}</Link> : <span className={styles.muted}>Everyone</span>,
+    },
+    { title: "Times", dataIndex: "hits", key: "hits", width: 90, align: "right", render: (n: number) => int.format(n) },
+    { title: "Last", key: "last", width: 120, responsive: ["md"], render: (_, r) => <Time value={r.lastAt} /> },
+  ];
+  return (
+    <Table
+      rowKey={(r) => `${r.scope}-${r.guildId ?? "dm"}-${r.userId ?? "all"}`}
+      columns={columns}
+      dataSource={rows}
+      pagination={false}
+      size="middle"
+      locale={{ emptyText: "Nobody hit a limit in the last 7 days." }}
+    />
   );
 }

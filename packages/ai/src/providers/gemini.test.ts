@@ -4,13 +4,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 type Step = "ok" | "busy" | "bad" | "empty";
 let script: Record<string, Step[]> = {};
 const calls: string[] = [];
+const contents: unknown[] = [];
 
 vi.mock("@google/genai", () => ({
   ThinkingLevel: { MINIMAL: "MINIMAL" },
   GoogleGenAI: class {
     models = {
-      generateContent: async ({ model }: { model: string }) => {
+      generateContent: async ({ model, contents: c }: { model: string; contents: unknown }) => {
         calls.push(model);
+        contents.push(c);
         const step = script[model]?.shift() ?? "ok";
         if (step === "busy") throw new Error('ApiError: {"error":{"code":503,"status":"UNAVAILABLE"}}');
         if (step === "bad") throw new Error('ApiError: {"error":{"code":400,"status":"INVALID_ARGUMENT"}}');
@@ -24,13 +26,15 @@ vi.mock("@google/genai", () => ({
   },
 }));
 
-const { createGeminiProvider, errorCode, errorMessage } = await import("./gemini");
+const { createGeminiProvider, defaultSupportsImages, errorCode, errorMessage } = await import("./gemini");
+const { NoAllowedModelError } = await import("./types");
 const make = () =>
   createGeminiProvider({ apiKey: "test", model: "gemma", fallbackModels: ["lite-a", "lite-b"], retryDelayMs: 1 });
 
 beforeEach(() => {
   script = {};
   calls.length = 0;
+  contents.length = 0;
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
@@ -83,9 +87,9 @@ describe("gemini provider fallback chain", () => {
     const rid = (seen[0] as { requestId: string }).requestId;
     expect(rid).toMatch(/^[0-9a-f]{8}$/);
     expect(seen).toEqual([
-      { model: "gemma", ok: false, fallback: false, inputTokens: 0, outputTokens: 0, latencyMs: "number", error: "503", errorMessage: "503 UNAVAILABLE", requestId: rid, gaveUp: false },
-      { model: "lite-a", ok: false, fallback: true, inputTokens: 1000, outputTokens: 5, latencyMs: "number", error: "empty", errorMessage: "Empty response from lite-a (finish: unknown)", requestId: rid, gaveUp: false },
-      { model: "lite-b", ok: true, fallback: true, inputTokens: 1000, outputTokens: 55, latencyMs: "number", error: null, errorMessage: null, requestId: rid, gaveUp: false },
+      { model: "gemma", ok: false, fallback: false, inputTokens: 0, outputTokens: 0, latencyMs: "number", error: "503", errorMessage: "503 UNAVAILABLE", requestId: rid, gaveUp: false, guildId: null, userId: null, images: 0 },
+      { model: "lite-a", ok: false, fallback: true, inputTokens: 1000, outputTokens: 5, latencyMs: "number", error: "empty", errorMessage: "Empty response from lite-a (finish: unknown)", requestId: rid, gaveUp: false, guildId: null, userId: null, images: 0 },
+      { model: "lite-b", ok: true, fallback: true, inputTokens: 1000, outputTokens: 55, latencyMs: "number", error: null, errorMessage: null, requestId: rid, gaveUp: false, guildId: null, userId: null, images: 0 },
     ]);
     seen.length = 0;
     await p.generate("again");
@@ -115,6 +119,38 @@ describe("gemini provider fallback chain", () => {
     script = { gemma: ["busy"] };
     await createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: [], onCall }).generate("x").catch(() => {});
     expect(seen).toEqual([{ model: "gemma", gaveUp: true }]);
+  });
+
+  it("tags every attempt with the server and member", async () => {
+    const seen: { model: string; guildId: string | null; userId: string | null }[] = [];
+    script = { gemma: ["busy"] };
+    await createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: ["lite-a"], onCall: (c) => seen.push(c) }).generate("x", {
+      meta: { guildId: "g1", userId: "u1" },
+    });
+    expect(seen.map((c) => [c.model, c.guildId, c.userId])).toEqual([
+      ["gemma", "g1", "u1"],
+      ["lite-a", "g1", "u1"],
+    ]);
+  });
+
+  it("allowModel restricts the chain (budget → free models only)", async () => {
+    const seen: string[] = [];
+    const p = createGeminiProvider({ apiKey: "t", model: "lite-a", fallbackModels: ["gemma", "lite-b"], retryDelayMs: 1, onCall: (c) => seen.push(c.model) });
+    const freeOnly = { allowModel: (m: string) => m.startsWith("gemma") };
+    expect(await p.generate("x", freeOnly)).toBe('{"reply":"from gemma"}');
+    expect(seen).toEqual(["gemma"]); // lite-a (main) and lite-b skipped
+    // Nothing allowed: a clear error, no calls.
+    seen.length = 0;
+    await expect(p.generate("x", { allowModel: () => false })).rejects.toThrow(NoAllowedModelError);
+    expect(seen).toEqual([]);
+  });
+
+  it("free-only retry round: only allowed fallbacks, in order", async () => {
+    const seen: string[] = [];
+    script = { gemma: ["busy"], "gemma-b": ["busy"] };
+    const p = createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: ["lite-a", "gemma-b"], retryDelayMs: 1, onCall: (c) => seen.push(c.model) });
+    expect(await p.generate("x", { allowModel: (m) => m.startsWith("gemma") })).toBe('{"reply":"from gemma-b"}');
+    expect(seen).toEqual(["gemma", "gemma-b", "gemma-b"]);
   });
 
   it("a throwing onCall never breaks the reply", async () => {
@@ -148,5 +184,70 @@ describe("gemini provider fallback chain", () => {
     await new Promise((r) => setTimeout(r, 60));
     await p.generate("3"); // cooldown over → gemma again
     expect(calls.at(-1)).toBe("gemma");
+  });
+});
+
+describe("retryAfterMs", () => {
+  it("reads Gemini's RetryInfo or 'retry in' text, clamped to 5 s – 1 h", async () => {
+    const { retryAfterMs } = await import("./gemini");
+    const body = (delay: string) =>
+      `got status: 429 . {"error":{"code":429,"message":"Quota exceeded","status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"${delay}"}]}}`;
+    expect(retryAfterMs(new Error(body("37s")))).toBe(37_000);
+    expect(retryAfterMs(new Error("429 Too Many Requests. Please retry in 12.4s."))).toBe(12_400);
+    expect(retryAfterMs(new Error(body("1s")))).toBe(5_000);
+    expect(retryAfterMs(new Error(body("86400s")))).toBe(3_600_000);
+    expect(retryAfterMs(new Error("503 UNAVAILABLE"))).toBeNull();
+  });
+});
+
+describe("images", () => {
+  const img = { mimeType: "image/png" as const, data: "aGk=" };
+  const vision = (m: string) => m !== "gemma";
+
+  it("sends images after the text, as inline data, only to image-capable models", async () => {
+    const p = createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: ["lite-a"], supportsImages: vision });
+    expect(await p.generate("look", { images: [img, img] })).toBe('{"reply":"from lite-a"}');
+    expect(calls).toEqual(["lite-a"]); // gemma can't see images: skipped
+    expect(contents[0]).toEqual([
+      { role: "user", parts: [{ text: "look" }, { inlineData: { mimeType: "image/png", data: "aGk=" } }, { inlineData: { mimeType: "image/png", data: "aGk=" } }] },
+    ]);
+  });
+
+  it("logs how many images each attempt carried (failed attempts too)", async () => {
+    script = { "lite-a": ["busy"] };
+    const seen: [string, boolean, number][] = [];
+    const p = createGeminiProvider({ apiKey: "t", model: "lite-a", fallbackModels: ["lite-b"], supportsImages: () => true, onCall: (c) => seen.push([c.model, c.ok, c.images]) });
+    await p.generate("look", { images: [img, img] });
+    await p.generate("hi");
+    expect(seen).toEqual([
+      ["lite-a", false, 2],
+      ["lite-b", true, 2],
+      ["lite-b", true, 0], // lite-a is resting after its 503
+    ]);
+  });
+
+  it("text-only requests are unchanged and use the whole chain", async () => {
+    const p = createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: ["lite-a"], supportsImages: vision });
+    await p.generate("hi", { images: [] });
+    expect(calls).toEqual(["gemma"]);
+    expect(contents[0]).toBe("hi");
+  });
+
+  it("canSeeImages combines image support with the budget filter", () => {
+    const p = createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: ["lite-a"], supportsImages: vision });
+    expect(p.canSeeImages?.()).toBe(true);
+    expect(p.canSeeImages?.({ allowModel: (m) => m === "gemma" })).toBe(false);
+    expect(createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: [], supportsImages: vision }).canSeeImages?.()).toBe(false);
+  });
+
+  it("no image-capable model allowed → NoAllowedModelError, no calls", async () => {
+    const p = createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: [], supportsImages: vision });
+    await expect(p.generate("x", { images: [img] })).rejects.toThrow(NoAllowedModelError);
+    expect(calls).toEqual([]);
+  });
+
+  it("defaultSupportsImages: Gemini and Gemma 3/4, not Gemma 3 1B or unknown models", () => {
+    for (const m of ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemma-4-26b-a4b-it", "gemma-4-31b-it", "gemma-3-27b-it"]) expect(defaultSupportsImages(m)).toBe(true);
+    for (const m of ["gemma-3-1b-it", "gemma-2-9b-it", "llama-3"]) expect(defaultSupportsImages(m)).toBe(false);
   });
 });

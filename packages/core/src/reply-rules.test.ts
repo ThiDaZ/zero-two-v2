@@ -61,8 +61,36 @@ describe("validateGuildSettings", () => {
   it("accepts and de-dupes", () => {
     expect(validateGuildSettings({ ...base, replyMode: "channels_only", chatChannelIds: ["10000", "10000"] }, known)).toEqual({
       ok: true,
-      value: { replyMode: "channels_only", chatChannelIds: ["10000"], ignoredChannelIds: [], respondToName: false, cooldownSeconds: 3 },
+      value: {
+        replyMode: "channels_only",
+        chatChannelIds: ["10000"],
+        ignoredChannelIds: [],
+        respondToName: false,
+        cooldownSeconds: 3,
+        memberHourlyLimit: null,
+        serverHourlyLimit: null,
+        serverHourlyBudgetUsd: null,
+      },
     });
+  });
+
+  it("hourly limits: empty = default, whole numbers in range, member ≤ server", () => {
+    const v = (over: object) => validateGuildSettings({ ...base, ...over }, known);
+    expect(v({ memberHourlyLimit: "", serverHourlyLimit: null })).toMatchObject({ ok: true, value: { memberHourlyLimit: null, serverHourlyLimit: null } });
+    expect(v({ memberHourlyLimit: 20, serverHourlyLimit: 100 })).toMatchObject({ ok: true, value: { memberHourlyLimit: 20, serverHourlyLimit: 100 } });
+    for (const bad of [0, 301, 2.5, "20"]) expect(v({ memberHourlyLimit: bad })).toMatchObject({ ok: false, error: expect.stringContaining("Replies per member") });
+    for (const bad of [0, 3001, -5]) expect(v({ serverHourlyLimit: bad })).toMatchObject({ ok: false, error: expect.stringContaining("Replies per server") });
+    expect(v({ memberHourlyLimit: 50, serverHourlyLimit: 40 })).toEqual({ ok: false, error: "The per-member limit can't be higher than the whole server's limit." });
+  });
+
+  it("server budget: empty = no cap, $0–100 with up to 2 decimals", () => {
+    const v = (over: object) => validateGuildSettings({ ...base, ...over }, known);
+    expect(v({ serverHourlyBudgetUsd: "" })).toMatchObject({ ok: true, value: { serverHourlyBudgetUsd: null } });
+    expect(v({ serverHourlyBudgetUsd: 0.05 })).toMatchObject({ ok: true, value: { serverHourlyBudgetUsd: 0.05 } });
+    expect(v({ serverHourlyBudgetUsd: 0 })).toMatchObject({ ok: true, value: { serverHourlyBudgetUsd: 0 } });
+    for (const bad of [-0.01, 100.01, 0.001, "0.5", Number.NaN]) {
+      expect(v({ serverHourlyBudgetUsd: bad })).toMatchObject({ ok: false, error: expect.stringContaining("Server budget") });
+    }
   });
 
   it("rejects bad input with clear messages", () => {

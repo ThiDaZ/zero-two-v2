@@ -3,6 +3,9 @@
  * the same labels and validation as the server and the bot.
  */
 
+import { BUDGET_RANGE, parseBudget } from "./budget";
+import { MEMBER_LIMIT_RANGE, SERVER_LIMIT_RANGE, parseLimit } from "./quota";
+
 export const REPLY_MODES = ["off", "mentions", "mentions_and_channels", "channels_only"] as const;
 export type ReplyMode = (typeof REPLY_MODES)[number];
 
@@ -44,6 +47,11 @@ export interface ReplySettings {
   ignoredChannelIds: string[];
   respondToName: boolean;
   cooldownSeconds: number;
+  /** Hourly reply limits (quota guard). Null = the default. */
+  memberHourlyLimit: number | null;
+  serverHourlyLimit: number | null;
+  /** Estimated USD per hour for this server; over it, free models only. Null = no cap. */
+  serverHourlyBudgetUsd: number | null;
 }
 
 export const DEFAULT_REPLY_SETTINGS: ReplySettings = {
@@ -52,6 +60,9 @@ export const DEFAULT_REPLY_SETTINGS: ReplySettings = {
   ignoredChannelIds: [],
   respondToName: false,
   cooldownSeconds: 3,
+  memberHourlyLimit: null,
+  serverHourlyLimit: null,
+  serverHourlyBudgetUsd: null,
 };
 
 /**
@@ -135,6 +146,22 @@ export function validateGuildSettings(raw: unknown, knownChannelIds: string[] | 
     return { ok: false, error: `Cooldown must be a whole number of seconds from ${COOLDOWN_MIN} to ${COOLDOWN_MAX}.` };
   }
 
+  const memberLimit = parseLimit(r.memberHourlyLimit, MEMBER_LIMIT_RANGE);
+  if (!memberLimit.ok) {
+    return { ok: false, error: `Replies per member: a whole number from ${MEMBER_LIMIT_RANGE.min} to ${MEMBER_LIMIT_RANGE.max}, or empty for the default.` };
+  }
+  const serverLimit = parseLimit(r.serverHourlyLimit, SERVER_LIMIT_RANGE);
+  if (!serverLimit.ok) {
+    return { ok: false, error: `Replies per server: a whole number from ${SERVER_LIMIT_RANGE.min} to ${SERVER_LIMIT_RANGE.max}, or empty for the default.` };
+  }
+  if (memberLimit.value !== null && serverLimit.value !== null && memberLimit.value > serverLimit.value) {
+    return { ok: false, error: "The per-member limit can't be higher than the whole server's limit." };
+  }
+  const budget = parseBudget(r.serverHourlyBudgetUsd);
+  if (!budget.ok) {
+    return { ok: false, error: `Server budget: $${BUDGET_RANGE.min}–$${BUDGET_RANGE.max} per hour with up to 2 decimals, or empty for no cap.` };
+  }
+
   return {
     ok: true,
     value: {
@@ -144,6 +171,9 @@ export function validateGuildSettings(raw: unknown, knownChannelIds: string[] | 
       ignoredChannelIds: ignored,
       respondToName: r.respondToName === true,
       cooldownSeconds: cooldown,
+      memberHourlyLimit: memberLimit.value,
+      serverHourlyLimit: serverLimit.value,
+      serverHourlyBudgetUsd: budget.value,
     },
   };
 }

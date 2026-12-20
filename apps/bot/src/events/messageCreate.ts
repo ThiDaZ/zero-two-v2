@@ -1,6 +1,7 @@
 import type { Client, Message } from "discord.js";
-import { generateReply, type TextProvider } from "@zt/ai";
+import { NoAllowedModelError, generateReply, type TextProvider } from "@zt/ai";
 import {
+  BUDGET_BUSY_NOTICE,
   applyDelta,
   getAwayNews,
   getChatContext,
@@ -8,12 +9,18 @@ import {
   getLoreForPrompt,
   getMentionedPeople,
   getReplySettings,
+  pickImages,
   recordExchange,
   shouldReply,
+  withImageNote,
   type LoreContext,
+  type ReplySettings,
 } from "@zt/core";
 import { getDb } from "@zt/db";
 import { DM_COOLDOWN_MS } from "../env";
+import { budgetFor, isFreeModel } from "../budget";
+import { imageSources, loadImages, withLateEmbeds } from "../images";
+import { quotaGate } from "../quota";
 
 const lastReplyAt = new Map<string, number>();
 const inFlight = new Set<string>();
@@ -22,11 +29,18 @@ const inFlight = new Set<string>();
  * Should she answer, and with what cooldown? DMs: every message while DMs are on.
  * Servers: that server's reply mode, chat/ignored channels and name trigger (admin → Servers).
  */
-async function replyDecision(client: Client, message: Message): Promise<{ reply: boolean; cooldownMs: number }> {
+interface ReplyDecision {
+  reply: boolean;
+  cooldownMs: number;
+  /** The server's settings (hourly limits); null in DMs. */
+  settings: ReplySettings | null;
+}
+
+async function replyDecision(client: Client, message: Message): Promise<ReplyDecision> {
   const me = client.user;
-  if (!me) return { reply: false, cooldownMs: 0 };
+  if (!me) return { reply: false, cooldownMs: 0, settings: null };
   const db = getDb();
-  if (!message.guildId) return { reply: await getDmsEnabled(db), cooldownMs: DM_COOLDOWN_MS };
+  if (!message.guildId) return { reply: await getDmsEnabled(db), cooldownMs: DM_COOLDOWN_MS, settings: null };
 
   const settings = await getReplySettings(db, message.guildId);
   const botRole = message.guild?.members.me?.roles.botRole;
@@ -37,7 +51,7 @@ async function replyDecision(client: Client, message: Message): Promise<{ reply:
     isReplyToBot: message.mentions.repliedUser?.id === me.id,
     text: message.content,
   });
-  return { reply, cooldownMs: settings.cooldownSeconds * 1000 };
+  return { reply, cooldownMs: settings.cooldownSeconds * 1000, settings };
 }
 
 function cleanContent(client: Client, message: Message): string {
@@ -82,7 +96,7 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
     const userId = message.author.id;
     if (inFlight.has(userId)) return;
 
-    let decision: { reply: boolean; cooldownMs: number };
+    let decision: ReplyDecision;
     try {
       decision = await replyDecision(client, message);
     } catch (err) {
@@ -92,17 +106,30 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
     if (!decision.reply) return;
 
     const text = cleanContent(client, message);
-    if (!text) return;
+    // An image with no text still gets a reply (memes!); she can't open some files, and says so.
+    const ownImages = pickImages(imageSources(message));
+    if (!text && !ownImages.urls.length && !ownImages.skipped) return;
 
     const now = Date.now();
     if (inFlight.has(userId) || now - (lastReplyAt.get(userId) ?? 0) < decision.cooldownMs) return;
     inFlight.add(userId);
+
+    // Hourly limits (quota guard): checked before any model call.
+    const gate = await quotaGate({ userId, guildId: message.guildId, settings: decision.settings, messageId: message.id });
+    if (gate.action !== "reply") {
+      if (gate.action === "notify") await sendReply(message, gate.text).catch(() => {});
+      inFlight.delete(userId);
+      return;
+    }
 
     // Discord's typing indicator lasts ~10s; refresh it while the model is slow.
     const channel = message.channel;
     const typing = "sendTyping" in channel ? () => void channel.sendTyping().catch(() => {}) : () => {};
     typing();
     const typingTimer = setInterval(typing, 8000);
+
+    // Cost budget reached → free models only (she keeps chatting instead of stopping).
+    const budget = await budgetFor(message.guildId, decision.settings?.serverHourlyBudgetUsd ?? null);
 
     try {
       const db = getDb();
@@ -115,7 +142,7 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
 
       // Other members of THIS server the message talks about (@mentions or names),
       // anyone who asked about the speaker while they were away, and matching lore.
-      const [others, awayNews, lore] = await Promise.all([
+      const [others, awayNews, lore, media] = await Promise.all([
         getMentionedPeople(db, {
           guildId: message.guildId,
           askerId: userId,
@@ -125,6 +152,10 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
         }),
         getAwayNews(db, { guildId: message.guildId, userId, listenerScore: context.user.affection }),
         loadLore(db, text, context.history.map((m) => m.content)),
+        // A GIF/image link's preview can arrive a moment later; wait for it (typing is already showing).
+        withLateEmbeds(client, message, text).then((m) =>
+          loadImages(client, m, ownImages.urls.length || ownImages.skipped ? ownImages : pickImages(imageSources(m)), !!text),
+        ),
       ]);
 
       const result = await generateReply({
@@ -136,6 +167,12 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
         awayNews,
         inServer: !!message.guildId,
         lore,
+        images: media.images,
+        skippedImages: media.skipped,
+        generate: {
+          meta: { guildId: message.guildId, userId },
+          allowModel: budget.freeOnly ? isFreeModel : undefined,
+        },
       });
 
       // Preview the stage change (pure) so we can send first and only save what the user actually saw.
@@ -151,7 +188,7 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
         userId,
         guildId: message.guildId,
         channelId: message.channelId,
-        userText: text,
+        userText: withImageNote(text, media.images.length + media.skipped, media.fromReply), // never the image itself
         replyText: result.reply,
         rawDelta: result.delta,
         newFact: result.fact,
@@ -162,7 +199,9 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
       });
     } catch (err) {
       console.error("[messageCreate]", err);
-      await sendReply(message, "Ugh... my head hurts. Try again in a bit, okay?").catch(() => {});
+      // On free models only and those failed too: say so instead of a generic error.
+      const text = budget.freeOnly || err instanceof NoAllowedModelError ? BUDGET_BUSY_NOTICE : "Ugh... my head hurts. Try again in a bit, okay?";
+      await sendReply(message, text).catch(() => {});
     } finally {
       clearInterval(typingTimer);
       inFlight.delete(userId);

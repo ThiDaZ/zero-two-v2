@@ -85,6 +85,27 @@
       "when": 1797698923078,
       "tag": "0011_release_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797747639959,
+      "tag": "0012_quota_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797748686071,
+      "tag": "0013_cost_budgets",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797775606725,
+      "tag": "0014_ai_call_images",
+      "breakpoints": true
     }
   ]
 }

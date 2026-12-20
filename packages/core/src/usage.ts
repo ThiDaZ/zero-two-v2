@@ -41,6 +41,8 @@ export interface UsageDay {
   date: string; // YYYY-MM-DD in the chosen time zone
   replies: number;
   fallbackReplies: number;
+  /** Replies that looked at images (vision). */
+  imageReplies: number;
   failed: number;
   inputTokens: number;
   outputTokens: number;
@@ -50,6 +52,7 @@ export interface UsageDay {
 export interface UsageModel {
   model: string;
   replies: number;
+  imageReplies: number;
   failed: number;
   inputTokens: number;
   outputTokens: number;
@@ -74,6 +77,10 @@ export interface UsageSummary {
     /** Share of replies answered by a fallback model (0–1). */
     fallbackShare: number;
     avgTokensPerReply: number;
+    /** Replies that looked at images, what they cost, and their tokens (images make prompts bigger). */
+    imageReplies: number;
+    imageCost: number;
+    avgTokensPerImageReply: number;
     /** Some calls used a model with no known price (cost is a lower bound). */
     unpricedModels: string[];
   };
@@ -97,6 +104,8 @@ interface Row {
   day: string;
   model: string;
   fallback: boolean;
+  /** Calls that carried images (grouped separately: they cost more tokens). */
+  withImages?: boolean;
   ok: number;
   failed: number;
   input: number;
@@ -110,8 +119,9 @@ export function summarize(rows: Row[], errors: { code: string; count: number }[]
   for (let i = opts.days - 1; i >= 0; i--) keys.push(localDate(new Date(opts.now.getTime() - i * 86_400_000), opts.timeZone));
   const uniq = [...new Set(keys)];
   const byDay = new Map<string, UsageDay>(
-    uniq.map((date) => [date, { date, replies: 0, fallbackReplies: 0, failed: 0, inputTokens: 0, outputTokens: 0, cost: 0 }]),
+    uniq.map((date) => [date, { date, replies: 0, fallbackReplies: 0, imageReplies: 0, failed: 0, inputTokens: 0, outputTokens: 0, cost: 0 }]),
   );
+  const image = { cost: 0, tokens: 0 };
   const byModel = new Map<string, UsageModel & { latencySum: number }>();
   const unpriced = new Set<string>();
 
@@ -122,13 +132,19 @@ export function summarize(rows: Row[], errors: { code: string; count: number }[]
     if (cost === null) unpriced.add(r.model);
     day.replies += r.ok;
     if (r.fallback) day.fallbackReplies += r.ok;
+    if (r.withImages) {
+      day.imageReplies += r.ok;
+      image.cost += cost ?? 0;
+      image.tokens += r.input + r.output;
+    }
     day.failed += r.failed;
     day.inputTokens += r.input;
     day.outputTokens += r.output;
     day.cost += cost ?? 0;
 
-    const m = byModel.get(r.model) ?? { model: r.model, replies: 0, failed: 0, inputTokens: 0, outputTokens: 0, avgLatencyMs: 0, cost: 0, latencySum: 0 };
+    const m = byModel.get(r.model) ?? { model: r.model, replies: 0, imageReplies: 0, failed: 0, inputTokens: 0, outputTokens: 0, avgLatencyMs: 0, cost: 0, latencySum: 0 };
     m.replies += r.ok;
+    if (r.withImages) m.imageReplies += r.ok;
     m.failed += r.failed;
     m.inputTokens += r.input;
     m.outputTokens += r.output;
@@ -145,6 +161,7 @@ export function summarize(rows: Row[], errors: { code: string; count: number }[]
   const replies = sum((d) => d.replies);
   const fallbackReplies = sum((d) => d.fallbackReplies);
   const tokens = sum((d) => d.inputTokens + d.outputTokens);
+  const imageReplies = sum((d) => d.imageReplies);
 
   return {
     timeZone: opts.timeZone,
@@ -161,6 +178,9 @@ export function summarize(rows: Row[], errors: { code: string; count: number }[]
       cost: sum((d) => d.cost),
       fallbackShare: replies ? fallbackReplies / replies : 0,
       avgTokensPerReply: replies ? Math.round(tokens / replies) : 0,
+      imageReplies,
+      imageCost: image.cost,
+      avgTokensPerImageReply: imageReplies ? Math.round(image.tokens / imageReplies) : 0,
       unpricedModels: [...unpriced].sort(),
     },
   };
@@ -184,6 +204,7 @@ export async function getUsageSummary(db: Db, opts: { days?: number; timeZone?: 
         day: dayExpr,
         model: aiCalls.model,
         fallback: aiCalls.fallback,
+        withImages: sql<boolean>`${aiCalls.images} > 0`,
         ok: sql<number>`count(*) filter (where ${aiCalls.ok})::int`,
         failed: sql<number>`count(*) filter (where not ${aiCalls.ok})::int`,
         input: sql<number>`coalesce(sum(${aiCalls.inputTokens}), 0)::int`,
@@ -192,7 +213,7 @@ export async function getUsageSummary(db: Db, opts: { days?: number; timeZone?: 
       })
       .from(aiCalls)
       .where(sql`${aiCalls.createdAt} >= ${iso(since)}::timestamptz and ${aiCalls.createdAt} <= ${iso(now)}::timestamptz`)
-      .groupBy(sql`1, 2, 3`), // by position: the time-zone parameter makes the day expression unequal to itself
+      .groupBy(sql`1, 2, 3, 4`), // by position: the time-zone parameter makes the day expression unequal to itself
     db
       .select({ code: sql<string>`coalesce(${aiCalls.error}, 'error')`, count: sql<number>`count(*)::int` })
       .from(aiCalls)
@@ -225,6 +246,8 @@ export interface RecentAiCall {
   outputTokens: number;
   latencyMs: number;
   error: string | null;
+  /** Images sent with the call (0 = text only). */
+  images: number;
   /** ISO string (safe to send over JSON / SSE). */
   createdAt: string;
 }
@@ -241,6 +264,7 @@ export async function getRecentAiCalls(db: Db, limit = 8): Promise<RecentAiCall[
       outputTokens: aiCalls.outputTokens,
       latencyMs: aiCalls.latencyMs,
       error: aiCalls.error,
+      images: aiCalls.images,
       createdAt: aiCalls.createdAt,
     })
     .from(aiCalls)

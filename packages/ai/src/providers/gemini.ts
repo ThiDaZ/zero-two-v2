@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { GoogleGenAI, ThinkingLevel, type GenerateContentResponse } from "@google/genai";
-import type { AiCallRecord, OnAiCall, TextProvider } from "./types";
+import { NoAllowedModelError, type AiCallRecord, type GenerateOptions, type ImageInput, type OnAiCall, type TextProvider } from "./types";
 
 /** Busy / rate-limited / slow: worth trying the fallback model. */
 const RETRYABLE = /\b(429|500|503|504)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|DEADLINE|timed? ?out|abort|Empty response/i;
@@ -21,6 +21,13 @@ export interface GeminiOptions {
   onCall?: OnAiCall;
   /** Sampling temperature (default 0.9 for lively chat; use ~0 for judging/grading). */
   temperature?: number;
+  /** Which models accept images (default: Gemini and Gemma 3/4, except the text-only 1B). */
+  supportsImages?: (model: string) => boolean;
+}
+
+/** Gemini models and Gemma 3/4 understand images; Gemma 3 1B is text only. */
+export function defaultSupportsImages(model: string): boolean {
+  return /^gemini-/i.test(model) || (/^gemma-[34]/i.test(model) && !/-1b\b/i.test(model));
 }
 
 /** "503", "429", "timeout", "empty"… from an SDK error, for usage stats. */
@@ -34,6 +41,18 @@ export function errorCode(err: unknown): string {
 }
 
 const MAX_ERROR_MESSAGE = 300;
+
+/**
+ * How long the API asked us to wait, from a 429: Gemini sends RetryInfo
+ * (`"retryDelay": "37s"`) and/or "Please retry in 37.6s". Clamped to 5 s – 1 h.
+ * Null when the error says nothing (then the default cooldown applies).
+ */
+export function retryAfterMs(err: unknown): number | null {
+  const s = err instanceof Error ? err.message : String(err);
+  const m = s.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/) ?? s.match(/retry in (\d+(?:\.\d+)?)\s*s/i);
+  if (!m) return null;
+  return Math.min(3_600_000, Math.max(5_000, Math.ceil(Number(m[1]) * 1000)));
+}
 
 /**
  * Human-readable error for the admin's error log. Prefers the API's own
@@ -102,14 +121,16 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
     }
   };
 
+  type Meta = { guildId: string | null; userId: string | null };
+
   /** One request, reported to onCall either way. */
-  async function call(model: string, prompt: string, timeout: number, requestId: string): Promise<string> {
+  async function call(model: string, prompt: string, images: ImageInput[], timeout: number, requestId: string, meta: Meta): Promise<string> {
     const started = Date.now();
     const fallback = model !== opts.model;
     let usage = { inputTokens: 0, outputTokens: 0 };
     try {
-      const text = await request(model, prompt, timeout, (u) => (usage = u));
-      report({ model, ok: true, fallback, ...usage, latencyMs: Date.now() - started, error: null, errorMessage: null, requestId, gaveUp: false });
+      const text = await request(model, prompt, images, timeout, (u) => (usage = u));
+      report({ model, ok: true, fallback, ...usage, latencyMs: Date.now() - started, error: null, errorMessage: null, requestId, gaveUp: false, ...meta, images: images.length });
       return text;
     } catch (err) {
       // Reported by tryChain, which knows whether another attempt follows.
@@ -122,6 +143,8 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
         error: errorCode(err),
         errorMessage: errorMessage(err),
         requestId,
+        ...meta,
+        images: images.length,
       });
     }
   }
@@ -129,12 +152,17 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
   async function request(
     model: string,
     prompt: string,
+    images: ImageInput[],
     timeout: number,
     onUsage: (u: { inputTokens: number; outputTokens: number }) => void,
   ): Promise<string> {
+    // Images go after the text, which tells the model they're attached.
+    const contents = images.length
+      ? [{ role: "user", parts: [{ text: prompt }, ...images.map((img) => ({ inlineData: { mimeType: img.mimeType, data: img.data } }))] }]
+      : prompt;
     const res = await client.models.generateContent({
       model,
-      contents: prompt,
+      contents,
       config: {
         temperature: opts.temperature ?? 0.9,
         topP: 0.95,
@@ -166,11 +194,11 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
    * Try each model once; skip to the next only on busy/slow/empty errors.
    * `lastPass`: no retry round follows, so failing the last model means giving up.
    */
-  async function tryChain(models: string[], prompt: string, firstTimeout: number, requestId: string, lastPass: boolean): Promise<string> {
+  async function tryChain(models: string[], prompt: string, images: ImageInput[], firstTimeout: number, requestId: string, lastPass: boolean, meta: Meta): Promise<string> {
     let lastErr: unknown;
     for (const [i, model] of models.entries()) {
       try {
-        const text = await call(model, prompt, model === opts.model ? firstTimeout : 30_000, requestId);
+        const text = await call(model, prompt, images, model === opts.model ? firstTimeout : 30_000, requestId, meta);
         busyUntil.delete(model);
         return text;
       } catch (failure) {
@@ -179,7 +207,8 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
         report({ ...record, gaveUp: !retryable || (!models[i + 1] && lastPass) });
         if (!retryable) throw err;
         lastErr = err;
-        busyUntil.set(model, Date.now() + cooldownMs);
+        // Rate-limited: skip this model for as long as the API asked (each model has its own quota).
+        busyUntil.set(model, Date.now() + (retryAfterMs(err) ?? cooldownMs));
         const next = models[i + 1];
         console.warn(`[ai] ${model} busy (${String(err).match(/\b(429|500|503|504)\b|abort\w*|Empty response/i)?.[0] ?? "error"})${next ? `, trying ${next}` : ""}`);
       }
@@ -187,18 +216,32 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
     throw lastErr;
   }
 
+  const supportsImages = opts.supportsImages ?? defaultSupportsImages;
+  /** Models allowed for this request: the budget filter, plus image support when images are sent. */
+  const allowedFor = (gen: GenerateOptions, images: boolean) => (models: string[]) =>
+    models.filter((m) => (!gen.allowModel || gen.allowModel(m)) && (!images || supportsImages(m)));
+
   return {
     name: [opts.model, ...fallbacks].map((m, i) => (i ? m : `gemini:${m}`)).join(" → "),
-    async generate(prompt) {
+    canSeeImages(gen: GenerateOptions = {}) {
+      return allowedFor(gen, true)([opts.model, ...fallbacks]).length > 0;
+    },
+    async generate(prompt: string, gen: GenerateOptions = {}) {
       const requestId = randomUUID().slice(0, 8);
+      const meta: Meta = gen.meta ?? { guildId: null, userId: null };
+      const images = gen.images ?? [];
+      const allowed = allowedFor(gen, images.length > 0);
+      const chain = allowed([opts.model, ...fallbacks]);
+      const retry = allowed(fallbacks);
+      if (!chain.length) throw new NoAllowedModelError();
       try {
-        return await tryChain(available([opts.model, ...fallbacks]), prompt, timeoutMs, requestId, fallbacks.length === 0);
+        return await tryChain(available(chain), prompt, images, timeoutMs, requestId, retry.length === 0, meta);
       } catch (err) {
         // Everything was busy at once: wait a moment and give the fallbacks one more go.
-        if (!fallbacks.length || !RETRYABLE.test(String(err))) throw err;
+        if (!retry.length || !RETRYABLE.test(String(err))) throw err;
         await new Promise((r) => setTimeout(r, retryDelayMs));
         console.warn("[ai] all models busy, retrying fallbacks once");
-        return tryChain(fallbacks, prompt, 30_000, requestId, true);
+        return tryChain(retry, prompt, images, 30_000, requestId, true, meta);
       }
     },
   };

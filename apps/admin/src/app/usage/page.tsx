@@ -1,5 +1,14 @@
 import type { Metadata } from "next";
-import { getUsageSnapshot, PRICES_CHECKED, type UsageSnapshot } from "@zt/core";
+import {
+  getBudgetStatus,
+  getUsageSnapshot,
+  listQuotaHits,
+  PRICES_CHECKED,
+  spendByServer,
+  type BudgetStatus,
+  type QuotaHitRow,
+  type UsageSnapshot,
+} from "@zt/core";
 import { getDb } from "@zt/db";
 import { requireAdmin } from "@/server/guard";
 import { USAGE_TIME_ZONE } from "@/server/usageConfig";
@@ -19,5 +28,15 @@ export default async function UsagePage() {
     console.error("[admin] usage", err);
     error = "Could not load usage. Run pnpm db:migrate (migration 0005).";
   }
-  return <UsageView initial={snapshot} error={error} pricesChecked={PRICES_CHECKED} />;
+  // Separate from the snapshot: a missing migration here shouldn't hide the rest of the page.
+  let limitHits: QuotaHitRow[] | null = null;
+  let budget: { status: BudgetStatus; byServer: Awaited<ReturnType<typeof spendByServer>> } | null = null;
+  try {
+    const [hits, status, byServer] = await Promise.all([listQuotaHits(getDb(), 7), getBudgetStatus(getDb()), spendByServer(getDb())]);
+    limitHits = hits;
+    budget = { status, byServer };
+  } catch (err) {
+    console.error("[admin] limits/budget", err);
+  }
+  return <UsageView initial={snapshot} error={error} pricesChecked={PRICES_CHECKED} limitHits={limitHits} budget={budget} />;
 }
