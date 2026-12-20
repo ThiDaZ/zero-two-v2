@@ -46,13 +46,21 @@ const settingsOf = (g: GuildDetail["guild"]): ReplySettings => ({
   serverHourlyLimit: g.serverHourlyLimit,
 });
 
-const digitsOnly = {
-  onKeyDown: (e: React.KeyboardEvent) => {
-    if (!e.ctrlKey && !e.metaKey && !DIGIT_KEYS.test(e.key)) e.preventDefault();
-  },
-  onPaste: (e: React.ClipboardEvent) => {
-    if (!/^\d+$/.test(e.clipboardData.getData("text").trim())) e.preventDefault();
-  },
+/** Digits only, and never above `max`, checked per keystroke and paste (InputNumber only clamps on blur). */
+const digitsUpTo = (max: number) => {
+  const next = (el: HTMLInputElement, insert: string) =>
+    el.value.slice(0, el.selectionStart ?? el.value.length) + insert + el.value.slice(el.selectionEnd ?? el.value.length);
+  return {
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.ctrlKey || e.metaKey) return;
+      if (!DIGIT_KEYS.test(e.key)) return e.preventDefault();
+      if (/^[0-9]$/.test(e.key) && Number(next(e.currentTarget, e.key)) > max) e.preventDefault();
+    },
+    onPaste: (e: React.ClipboardEvent<HTMLInputElement>) => {
+      const text = e.clipboardData.getData("text").trim();
+      if (!/^\d+$/.test(text) || Number(next(e.currentTarget, text)) > max) e.preventDefault();
+    },
+  };
 };
 
 const same = (a: ReplySettings, b: ReplySettings) => JSON.stringify(a) === JSON.stringify(b);
@@ -322,7 +330,7 @@ export function ServerDetailView({ detail, rejoin }: { detail: GuildDetail; rejo
                       suffix="/ hour"
                       disabled={pending}
                       onChange={(v) => set({ memberHourlyLimit: typeof v === "number" ? v : null })}
-                      {...digitsOnly}
+                      {...digitsUpTo(MEMBER_LIMIT_RANGE.max)}
                       style={{ width: 170 }}
                     />
                   </label>
@@ -338,7 +346,7 @@ export function ServerDetailView({ detail, rejoin }: { detail: GuildDetail; rejo
                       suffix="/ hour"
                       disabled={pending}
                       onChange={(v) => set({ serverHourlyLimit: typeof v === "number" ? v : null })}
-                      {...digitsOnly}
+                      {...digitsUpTo(SERVER_LIMIT_RANGE.max)}
                       style={{ width: 170 }}
                     />
                   </label>
