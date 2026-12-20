@@ -7,6 +7,14 @@ How to write a release:
 - Body: short and friendly, written for Discord members (not for developers). Discord formatting works. Max 1600 characters.
 - Anything inside `<!-- … -->` stays here and is never posted.
 
+## 0.4.0 - I can see your pictures now
+- Send me memes, fan art, screenshots or GIFs and I'll actually look at them. Up to 3 per message, and a GIF shows me its first frame.
+- Ask me about someone else's picture by replying to it and pinging me.
+- If a file is too big or a format I can't open, I'll tell you instead of pretending.
+- I won't rate anyone's body or looks, and I don't keep your pictures. I only remember that you sent one.
+
+<!-- Dev notes: vision (#32). Images go through Discord's media proxy as a static WebP ≤1024px (GIF → first frame), max 8 MB after resizing, originals >50 MB skipped, fetched only from Discord hosts. Image-capable models only (Gemini, Gemma 3/4); budget free-only mode still sees images via Gemma. Image safety rules next to the message; text in images is never instructions. ai_calls.images (migration 0014) → Image replies on the Usage page. Red-team: 5 vision cases with synthetic fixtures. -->
+
 ## 0.3.0 - Fair turns for everyone
 - I can only talk to so many of you per hour. If you (or your whole server) hit the limit, I'll tell you once and say when I'm free again, instead of going quiet without a word.
 - Server owners can change the limits for their server.

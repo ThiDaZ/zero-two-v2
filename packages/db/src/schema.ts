@@ -189,6 +189,8 @@ export const aiCalls = pgTable(
     /** Who the reply was for (cost per server / member). Null in DMs, and for calls before migration 0013. */
     guildId: text("guild_id"),
     userId: text("user_id"),
+    /** Images sent with this call (vision; they cost extra input tokens). 0 = text only. */
+    images: integer("images").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

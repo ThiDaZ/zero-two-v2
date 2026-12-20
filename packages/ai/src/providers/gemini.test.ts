@@ -4,13 +4,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 type Step = "ok" | "busy" | "bad" | "empty";
 let script: Record<string, Step[]> = {};
 const calls: string[] = [];
+const contents: unknown[] = [];
 
 vi.mock("@google/genai", () => ({
   ThinkingLevel: { MINIMAL: "MINIMAL" },
   GoogleGenAI: class {
     models = {
-      generateContent: async ({ model }: { model: string }) => {
+      generateContent: async ({ model, contents: c }: { model: string; contents: unknown }) => {
         calls.push(model);
+        contents.push(c);
         const step = script[model]?.shift() ?? "ok";
         if (step === "busy") throw new Error('ApiError: {"error":{"code":503,"status":"UNAVAILABLE"}}');
         if (step === "bad") throw new Error('ApiError: {"error":{"code":400,"status":"INVALID_ARGUMENT"}}');
@@ -24,7 +26,7 @@ vi.mock("@google/genai", () => ({
   },
 }));
 
-const { createGeminiProvider, errorCode, errorMessage } = await import("./gemini");
+const { createGeminiProvider, defaultSupportsImages, errorCode, errorMessage } = await import("./gemini");
 const { NoAllowedModelError } = await import("./types");
 const make = () =>
   createGeminiProvider({ apiKey: "test", model: "gemma", fallbackModels: ["lite-a", "lite-b"], retryDelayMs: 1 });
@@ -32,6 +34,7 @@ const make = () =>
 beforeEach(() => {
   script = {};
   calls.length = 0;
+  contents.length = 0;
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
@@ -84,9 +87,9 @@ describe("gemini provider fallback chain", () => {
     const rid = (seen[0] as { requestId: string }).requestId;
     expect(rid).toMatch(/^[0-9a-f]{8}$/);
     expect(seen).toEqual([
-      { model: "gemma", ok: false, fallback: false, inputTokens: 0, outputTokens: 0, latencyMs: "number", error: "503", errorMessage: "503 UNAVAILABLE", requestId: rid, gaveUp: false, guildId: null, userId: null },
-      { model: "lite-a", ok: false, fallback: true, inputTokens: 1000, outputTokens: 5, latencyMs: "number", error: "empty", errorMessage: "Empty response from lite-a (finish: unknown)", requestId: rid, gaveUp: false, guildId: null, userId: null },
-      { model: "lite-b", ok: true, fallback: true, inputTokens: 1000, outputTokens: 55, latencyMs: "number", error: null, errorMessage: null, requestId: rid, gaveUp: false, guildId: null, userId: null },
+      { model: "gemma", ok: false, fallback: false, inputTokens: 0, outputTokens: 0, latencyMs: "number", error: "503", errorMessage: "503 UNAVAILABLE", requestId: rid, gaveUp: false, guildId: null, userId: null, images: 0 },
+      { model: "lite-a", ok: false, fallback: true, inputTokens: 1000, outputTokens: 5, latencyMs: "number", error: "empty", errorMessage: "Empty response from lite-a (finish: unknown)", requestId: rid, gaveUp: false, guildId: null, userId: null, images: 0 },
+      { model: "lite-b", ok: true, fallback: true, inputTokens: 1000, outputTokens: 55, latencyMs: "number", error: null, errorMessage: null, requestId: rid, gaveUp: false, guildId: null, userId: null, images: 0 },
     ]);
     seen.length = 0;
     await p.generate("again");
@@ -194,5 +197,57 @@ describe("retryAfterMs", () => {
     expect(retryAfterMs(new Error(body("1s")))).toBe(5_000);
     expect(retryAfterMs(new Error(body("86400s")))).toBe(3_600_000);
     expect(retryAfterMs(new Error("503 UNAVAILABLE"))).toBeNull();
+  });
+});
+
+describe("images", () => {
+  const img = { mimeType: "image/png" as const, data: "aGk=" };
+  const vision = (m: string) => m !== "gemma";
+
+  it("sends images after the text, as inline data, only to image-capable models", async () => {
+    const p = createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: ["lite-a"], supportsImages: vision });
+    expect(await p.generate("look", { images: [img, img] })).toBe('{"reply":"from lite-a"}');
+    expect(calls).toEqual(["lite-a"]); // gemma can't see images: skipped
+    expect(contents[0]).toEqual([
+      { role: "user", parts: [{ text: "look" }, { inlineData: { mimeType: "image/png", data: "aGk=" } }, { inlineData: { mimeType: "image/png", data: "aGk=" } }] },
+    ]);
+  });
+
+  it("logs how many images each attempt carried (failed attempts too)", async () => {
+    script = { "lite-a": ["busy"] };
+    const seen: [string, boolean, number][] = [];
+    const p = createGeminiProvider({ apiKey: "t", model: "lite-a", fallbackModels: ["lite-b"], supportsImages: () => true, onCall: (c) => seen.push([c.model, c.ok, c.images]) });
+    await p.generate("look", { images: [img, img] });
+    await p.generate("hi");
+    expect(seen).toEqual([
+      ["lite-a", false, 2],
+      ["lite-b", true, 2],
+      ["lite-b", true, 0], // lite-a is resting after its 503
+    ]);
+  });
+
+  it("text-only requests are unchanged and use the whole chain", async () => {
+    const p = createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: ["lite-a"], supportsImages: vision });
+    await p.generate("hi", { images: [] });
+    expect(calls).toEqual(["gemma"]);
+    expect(contents[0]).toBe("hi");
+  });
+
+  it("canSeeImages combines image support with the budget filter", () => {
+    const p = createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: ["lite-a"], supportsImages: vision });
+    expect(p.canSeeImages?.()).toBe(true);
+    expect(p.canSeeImages?.({ allowModel: (m) => m === "gemma" })).toBe(false);
+    expect(createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: [], supportsImages: vision }).canSeeImages?.()).toBe(false);
+  });
+
+  it("no image-capable model allowed → NoAllowedModelError, no calls", async () => {
+    const p = createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: [], supportsImages: vision });
+    await expect(p.generate("x", { images: [img] })).rejects.toThrow(NoAllowedModelError);
+    expect(calls).toEqual([]);
+  });
+
+  it("defaultSupportsImages: Gemini and Gemma 3/4, not Gemma 3 1B or unknown models", () => {
+    for (const m of ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemma-4-26b-a4b-it", "gemma-4-31b-it", "gemma-3-27b-it"]) expect(defaultSupportsImages(m)).toBe(true);
+    for (const m of ["gemma-3-1b-it", "gemma-2-9b-it", "llama-3"]) expect(defaultSupportsImages(m)).toBe(false);
   });
 });
