@@ -19,7 +19,7 @@ import {
 import { getDb } from "@zt/db";
 import { DM_COOLDOWN_MS } from "../env";
 import { budgetFor, isFreeModel } from "../budget";
-import { imageSources, loadImages } from "../images";
+import { imageSources, loadImages, withLateEmbeds } from "../images";
 import { quotaGate } from "../quota";
 
 const lastReplyAt = new Map<string, number>();
@@ -152,7 +152,10 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
         }),
         getAwayNews(db, { guildId: message.guildId, userId, listenerScore: context.user.affection }),
         loadLore(db, text, context.history.map((m) => m.content)),
-        loadImages(client, message, ownImages, !!text),
+        // A GIF/image link's preview can arrive a moment later; wait for it (typing is already showing).
+        withLateEmbeds(client, message, text).then((m) =>
+          loadImages(client, m, ownImages.urls.length || ownImages.skipped ? ownImages : pickImages(imageSources(m)), !!text),
+        ),
       ]);
 
       const result = await generateReply({

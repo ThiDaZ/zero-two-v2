@@ -1,5 +1,7 @@
-import type { Client, Message } from "discord.js";
-import { fetchImages, pickImages, type FetchedImage, type ImagePick, type ImageSource } from "@zt/core";
+import { Events, type Client, type Message, type PartialMessage } from "discord.js";
+import { fetchImages, mayEmbedImage, pickImages, type FetchedImage, type ImagePick, type ImageSource } from "@zt/core";
+
+const EMBED_WAIT_MS = 3000;
 
 /**
  * Attachments plus GIF/image embeds (Tenor/GIPHY links, bare image links). Embeds use
@@ -25,6 +27,32 @@ export function imageSources(message: Message): ImageSource[] {
       height: e.thumbnail!.height,
     }));
   return [...attachments, ...embeds];
+}
+
+const hasEmbedImage = (m: Message | PartialMessage) => m.embeds.some((e) => (e.data.type === "gifv" || e.data.type === "image") && e.thumbnail?.proxyURL);
+
+/**
+ * Discord often adds a Tenor/GIPHY/image-link preview a moment after the message is
+ * sent, as an edit. If the text has such a link but no preview yet, wait for that edit
+ * (up to 3 s), then check once more. Returns the message with its previews; never throws.
+ */
+export async function withLateEmbeds(client: Client, message: Message, text: string): Promise<Message> {
+  if (!mayEmbedImage(text) || hasEmbedImage(message)) return message;
+  const updated = await new Promise<boolean>((resolve) => {
+    const onUpdate = (_old: unknown, next: Message | PartialMessage) => {
+      if (next.id === message.id && hasEmbedImage(next)) done(true);
+    };
+    const timer = setTimeout(() => done(false), EMBED_WAIT_MS);
+    function done(ok: boolean) {
+      clearTimeout(timer);
+      client.off(Events.MessageUpdate, onUpdate);
+      resolve(ok);
+    }
+    client.on(Events.MessageUpdate, onUpdate);
+  });
+  // The cached message is patched in place on edits; fetch once if the event didn't come.
+  if (updated || hasEmbedImage(message)) return message;
+  return message.fetch(true).catch(() => message);
 }
 
 export interface LoadedImages {
