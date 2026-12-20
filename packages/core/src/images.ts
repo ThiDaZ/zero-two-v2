@@ -133,6 +133,18 @@ export async function fetchImages(
   return { images, skipped: pick.skipped + (results.length - images.length) };
 }
 
+/** Links Discord turns into a GIF/image preview: Tenor, GIPHY, or a direct image URL. */
+const EMBED_IMAGE_LINK =
+  /https?:\/\/(?:[\w-]+\.)*(?:tenor\.com|giphy\.com|gph\.is)\/\S+|https?:\/\/\S+?\.(?:png|jpe?g|gif|webp)(?:[?#]\S*)?(?=\s|$|[)>\]])/i;
+
+/**
+ * Does this text contain a link Discord usually previews as an image? Discord often adds
+ * that preview a moment after the message is sent (as an edit), so it may be missing at first.
+ */
+export function mayEmbedImage(text: string): boolean {
+  return EMBED_IMAGE_LINK.test(text);
+}
+
 /** What memory keeps instead of the image: a short note next to the text. */
 export function withImageNote(text: string, count: number, fromReply = false): string {
   if (count <= 0) return text;

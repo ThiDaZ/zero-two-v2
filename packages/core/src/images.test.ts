@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IMAGE_LIMITS, fetchImage, fetchImages, isDiscordMediaUrl, pickImages, proxyImageUrl, withImageNote, type ImageSource } from "./images";
+import { IMAGE_LIMITS, fetchImage, fetchImages, isDiscordMediaUrl, mayEmbedImage, pickImages, proxyImageUrl, withImageNote, type ImageSource } from "./images";
 
 const att = (over: Partial<ImageSource> = {}): ImageSource => ({
   url: "https://cdn.discordapp.com/attachments/1/2/meme.png?ex=1",
@@ -115,5 +115,26 @@ describe("withImageNote", () => {
     expect(withImageNote("lol", 1)).toBe("lol [attached an image]");
     expect(withImageNote("", 2)).toBe("[attached 2 images]");
     expect(withImageNote("what's this?", 1, true)).toBe("what's this? [about the image in the message they replied to]");
+  });
+});
+
+describe("mayEmbedImage", () => {
+  it("spots Tenor, GIPHY and direct image links", () => {
+    for (const t of [
+      "lol https://tenor.com/view/zero-two-dance-gif-123",
+      "https://media.tenor.com/abc/tenor.gif",
+      "look https://giphy.com/gifs/darling-xyz",
+      "https://gph.is/g/abc",
+      "https://example.com/pic.PNG",
+      "(https://example.com/a.jpg?w=200)",
+      "https://example.com/a.webp#x more text",
+    ]) {
+      expect(mayEmbedImage(t), t).toBe(true);
+    }
+  });
+  it("ignores plain text and other links", () => {
+    for (const t of ["hello zero two", "https://github.com/ThiDaZ/zero-two-v2", "https://example.com/gif-tutorial", "file.png", "https://notgiphy.example/x"]) {
+      expect(mayEmbedImage(t), t).toBe(false);
+    }
   });
 });
