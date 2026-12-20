@@ -142,6 +142,14 @@ describe("gemini provider fallback chain", () => {
     expect(seen).toEqual([]);
   });
 
+  it("free-only retry round: only allowed fallbacks, in order", async () => {
+    const seen: string[] = [];
+    script = { gemma: ["busy"], "gemma-b": ["busy"] };
+    const p = createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: ["lite-a", "gemma-b"], retryDelayMs: 1, onCall: (c) => seen.push(c.model) });
+    expect(await p.generate("x", { allowModel: (m) => m.startsWith("gemma") })).toBe('{"reply":"from gemma-b"}');
+    expect(seen).toEqual(["gemma", "gemma-b", "gemma-b"]);
+  });
+
   it("a throwing onCall never breaks the reply", async () => {
     const p = createGeminiProvider({ apiKey: "test", model: "gemma", onCall: () => { throw new Error("db down"); } });
     expect(await p.generate("hi")).toBe('{"reply":"from gemma"}');
