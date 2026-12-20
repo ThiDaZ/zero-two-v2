@@ -1,6 +1,7 @@
 import type { Client, Message } from "discord.js";
-import { generateReply, type TextProvider } from "@zt/ai";
+import { NoAllowedModelError, generateReply, type TextProvider } from "@zt/ai";
 import {
+  BUDGET_BUSY_NOTICE,
   applyDelta,
   getAwayNews,
   getChatContext,
@@ -15,6 +16,7 @@ import {
 } from "@zt/core";
 import { getDb } from "@zt/db";
 import { DM_COOLDOWN_MS } from "../env";
+import { budgetFor, isFreeModel } from "../budget";
 import { quotaGate } from "../quota";
 
 const lastReplyAt = new Map<string, number>();
@@ -121,6 +123,9 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
     typing();
     const typingTimer = setInterval(typing, 8000);
 
+    // Cost budget reached → free models only (she keeps chatting instead of stopping).
+    const budget = await budgetFor(message.guildId, decision.settings?.serverHourlyBudgetUsd ?? null);
+
     try {
       const db = getDb();
       const speakerName = message.member?.displayName ?? message.author.globalName ?? message.author.username;
@@ -153,6 +158,10 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
         awayNews,
         inServer: !!message.guildId,
         lore,
+        generate: {
+          meta: { guildId: message.guildId, userId },
+          allowModel: budget.freeOnly ? isFreeModel : undefined,
+        },
       });
 
       // Preview the stage change (pure) so we can send first and only save what the user actually saw.
@@ -179,7 +188,9 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
       });
     } catch (err) {
       console.error("[messageCreate]", err);
-      await sendReply(message, "Ugh... my head hurts. Try again in a bit, okay?").catch(() => {});
+      // On free models only and those failed too: say so instead of a generic error.
+      const text = budget.freeOnly || err instanceof NoAllowedModelError ? BUDGET_BUSY_NOTICE : "Ugh... my head hurts. Try again in a bit, okay?";
+      await sendReply(message, text).catch(() => {});
     } finally {
       clearInterval(typingTimer);
       inFlight.delete(userId);
