@@ -9,14 +9,17 @@ import {
   getLoreForPrompt,
   getMentionedPeople,
   getReplySettings,
+  pickImages,
   recordExchange,
   shouldReply,
+  withImageNote,
   type LoreContext,
   type ReplySettings,
 } from "@zt/core";
 import { getDb } from "@zt/db";
 import { DM_COOLDOWN_MS } from "../env";
 import { budgetFor, isFreeModel } from "../budget";
+import { imageSources, loadImages } from "../images";
 import { quotaGate } from "../quota";
 
 const lastReplyAt = new Map<string, number>();
@@ -103,7 +106,9 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
     if (!decision.reply) return;
 
     const text = cleanContent(client, message);
-    if (!text) return;
+    // An image with no text still gets a reply (memes!); she can't open some files, and says so.
+    const ownImages = pickImages(imageSources(message));
+    if (!text && !ownImages.urls.length && !ownImages.skipped) return;
 
     const now = Date.now();
     if (inFlight.has(userId) || now - (lastReplyAt.get(userId) ?? 0) < decision.cooldownMs) return;
@@ -137,7 +142,7 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
 
       // Other members of THIS server the message talks about (@mentions or names),
       // anyone who asked about the speaker while they were away, and matching lore.
-      const [others, awayNews, lore] = await Promise.all([
+      const [others, awayNews, lore, media] = await Promise.all([
         getMentionedPeople(db, {
           guildId: message.guildId,
           askerId: userId,
@@ -147,6 +152,7 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
         }),
         getAwayNews(db, { guildId: message.guildId, userId, listenerScore: context.user.affection }),
         loadLore(db, text, context.history.map((m) => m.content)),
+        loadImages(client, message, ownImages, !!text),
       ]);
 
       const result = await generateReply({
@@ -158,6 +164,8 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
         awayNews,
         inServer: !!message.guildId,
         lore,
+        images: media.images,
+        skippedImages: media.skipped,
         generate: {
           meta: { guildId: message.guildId, userId },
           allowModel: budget.freeOnly ? isFreeModel : undefined,
@@ -177,7 +185,7 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
         userId,
         guildId: message.guildId,
         channelId: message.channelId,
-        userText: text,
+        userText: withImageNote(text, media.images.length + media.skipped, media.fromReply), // never the image itself
         replyText: result.reply,
         rawDelta: result.delta,
         newFact: result.fact,
