@@ -130,7 +130,7 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
     let usage = { inputTokens: 0, outputTokens: 0 };
     try {
       const text = await request(model, prompt, images, timeout, (u) => (usage = u));
-      report({ model, ok: true, fallback, ...usage, latencyMs: Date.now() - started, error: null, errorMessage: null, requestId, gaveUp: false, ...meta });
+      report({ model, ok: true, fallback, ...usage, latencyMs: Date.now() - started, error: null, errorMessage: null, requestId, gaveUp: false, ...meta, images: images.length });
       return text;
     } catch (err) {
       // Reported by tryChain, which knows whether another attempt follows.
@@ -144,6 +144,7 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
         errorMessage: errorMessage(err),
         requestId,
         ...meta,
+        images: images.length,
       });
     }
   }

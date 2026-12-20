@@ -19,6 +19,8 @@ export interface AiCallRecord {
   /** Who the reply was for (null in DMs / unknown). */
   guildId: string | null;
   userId: string | null;
+  /** Images sent with this call (0 = text only). */
+  images: number;
 }
 
 export type OnAiCall = (call: AiCallRecord) => void;

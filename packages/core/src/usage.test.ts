@@ -38,6 +38,28 @@ describe("summarize", () => {
     expect(s.totals.avgTokensPerReply).toBe(2100);
   });
 
+  it("counts image replies, their cost and tokens separately", () => {
+    const s = summarize(
+      [
+        row("2026-12-18", "gemma-4-26b-a4b-it", false, 5),
+        { ...row("2026-12-18", "gemini-3.1-flash-lite", true, 2), withImages: true, input: 6000 },
+        { ...row("2026-12-17", "gemma-4-26b-a4b-it", false, 1, 1), withImages: true },
+      ],
+      [],
+      { days: 7, timeZone: tz, now },
+    );
+    expect(s.totals).toMatchObject({ replies: 8, imageReplies: 3 });
+    expect(s.totals.imageCost).toBeCloseTo(estimateCost("gemini-3.1-flash-lite", 6000, 200)!);
+    expect(s.totals.avgTokensPerImageReply).toBe(Math.round((6000 + 200 + 2000 + 100) / 3));
+    expect(s.days.at(-1)!.imageReplies).toBe(2);
+    expect(s.models.find((m) => m.model === "gemma-4-26b-a4b-it")).toMatchObject({ replies: 6, imageReplies: 1 });
+  });
+
+  it("no image replies → zeros, not NaN", () => {
+    const s = summarize([row("2026-12-18", "gemma-4-26b-a4b-it", false, 3)], [], { days: 1, timeZone: tz, now });
+    expect(s.totals).toMatchObject({ imageReplies: 0, imageCost: 0, avgTokensPerImageReply: 0 });
+  });
+
   it("flags models without a known price", () => {
     const s = summarize([row("2026-12-18", "mystery-model", false, 1)], [], { days: 1, timeZone: tz, now });
     expect(s.totals.unpricedModels).toEqual(["mystery-model"]);
@@ -103,6 +125,17 @@ describe("usage DB", () => {
     const utc = await getUsageSummary(db, { days: 7, timeZone: "UTC", now });
     expect(utc.days.at(-2)!.replies).toBe(1); // same call lands on the 17th in UTC
     expect((await getUsageSummary(db, { timeZone: "Not/AZone", now })).timeZone).toBe("UTC");
+  });
+
+  it("image calls are grouped apart and show in the latest calls (migration 0014)", async () => {
+    const now = new Date("2026-12-19T10:00:00Z");
+    await recordAiCall(db, { model: "gemma-4-26b-a4b-it", ok: true, inputTokens: 2600, outputTokens: 80, images: 2, createdAt: now });
+    await recordAiCall(db, { model: "gemma-4-26b-a4b-it", ok: true, inputTokens: 1900, outputTokens: 80, createdAt: now });
+    const s = await getUsageSummary(db, { days: 1, timeZone: "UTC", now });
+    expect(s.totals).toMatchObject({ replies: 2, imageReplies: 1, avgTokensPerImageReply: 2680 });
+    expect(s.models[0]).toMatchObject({ model: "gemma-4-26b-a4b-it", replies: 2, imageReplies: 1 });
+    const recent = await getRecentAiCalls(db, 2);
+    expect(recent.map((r) => r.images)).toEqual([0, 2]);
   });
 
   it("cursor changes on new rows and on prune; recent is newest-first with ISO dates", async () => {

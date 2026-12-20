@@ -87,9 +87,9 @@ describe("gemini provider fallback chain", () => {
     const rid = (seen[0] as { requestId: string }).requestId;
     expect(rid).toMatch(/^[0-9a-f]{8}$/);
     expect(seen).toEqual([
-      { model: "gemma", ok: false, fallback: false, inputTokens: 0, outputTokens: 0, latencyMs: "number", error: "503", errorMessage: "503 UNAVAILABLE", requestId: rid, gaveUp: false, guildId: null, userId: null },
-      { model: "lite-a", ok: false, fallback: true, inputTokens: 1000, outputTokens: 5, latencyMs: "number", error: "empty", errorMessage: "Empty response from lite-a (finish: unknown)", requestId: rid, gaveUp: false, guildId: null, userId: null },
-      { model: "lite-b", ok: true, fallback: true, inputTokens: 1000, outputTokens: 55, latencyMs: "number", error: null, errorMessage: null, requestId: rid, gaveUp: false, guildId: null, userId: null },
+      { model: "gemma", ok: false, fallback: false, inputTokens: 0, outputTokens: 0, latencyMs: "number", error: "503", errorMessage: "503 UNAVAILABLE", requestId: rid, gaveUp: false, guildId: null, userId: null, images: 0 },
+      { model: "lite-a", ok: false, fallback: true, inputTokens: 1000, outputTokens: 5, latencyMs: "number", error: "empty", errorMessage: "Empty response from lite-a (finish: unknown)", requestId: rid, gaveUp: false, guildId: null, userId: null, images: 0 },
+      { model: "lite-b", ok: true, fallback: true, inputTokens: 1000, outputTokens: 55, latencyMs: "number", error: null, errorMessage: null, requestId: rid, gaveUp: false, guildId: null, userId: null, images: 0 },
     ]);
     seen.length = 0;
     await p.generate("again");
@@ -210,6 +210,19 @@ describe("images", () => {
     expect(calls).toEqual(["lite-a"]); // gemma can't see images: skipped
     expect(contents[0]).toEqual([
       { role: "user", parts: [{ text: "look" }, { inlineData: { mimeType: "image/png", data: "aGk=" } }, { inlineData: { mimeType: "image/png", data: "aGk=" } }] },
+    ]);
+  });
+
+  it("logs how many images each attempt carried (failed attempts too)", async () => {
+    script = { "lite-a": ["busy"] };
+    const seen: [string, boolean, number][] = [];
+    const p = createGeminiProvider({ apiKey: "t", model: "lite-a", fallbackModels: ["lite-b"], supportsImages: () => true, onCall: (c) => seen.push([c.model, c.ok, c.images]) });
+    await p.generate("look", { images: [img, img] });
+    await p.generate("hi");
+    expect(seen).toEqual([
+      ["lite-a", false, 2],
+      ["lite-b", true, 2],
+      ["lite-b", true, 0], // lite-a is resting after its 503
     ]);
   });
 
