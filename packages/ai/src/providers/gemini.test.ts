@@ -150,3 +150,16 @@ describe("gemini provider fallback chain", () => {
     expect(calls.at(-1)).toBe("gemma");
   });
 });
+
+describe("retryAfterMs", () => {
+  it("reads Gemini's RetryInfo or 'retry in' text, clamped to 5 s – 1 h", async () => {
+    const { retryAfterMs } = await import("./gemini");
+    const body = (delay: string) =>
+      `got status: 429 . {"error":{"code":429,"message":"Quota exceeded","status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"${delay}"}]}}`;
+    expect(retryAfterMs(new Error(body("37s")))).toBe(37_000);
+    expect(retryAfterMs(new Error("429 Too Many Requests. Please retry in 12.4s."))).toBe(12_400);
+    expect(retryAfterMs(new Error(body("1s")))).toBe(5_000);
+    expect(retryAfterMs(new Error(body("86400s")))).toBe(3_600_000);
+    expect(retryAfterMs(new Error("503 UNAVAILABLE"))).toBeNull();
+  });
+});

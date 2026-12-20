@@ -11,9 +11,11 @@ import {
   recordExchange,
   shouldReply,
   type LoreContext,
+  type ReplySettings,
 } from "@zt/core";
 import { getDb } from "@zt/db";
 import { DM_COOLDOWN_MS } from "../env";
+import { quotaGate } from "../quota";
 
 const lastReplyAt = new Map<string, number>();
 const inFlight = new Set<string>();
@@ -22,11 +24,18 @@ const inFlight = new Set<string>();
  * Should she answer, and with what cooldown? DMs: every message while DMs are on.
  * Servers: that server's reply mode, chat/ignored channels and name trigger (admin → Servers).
  */
-async function replyDecision(client: Client, message: Message): Promise<{ reply: boolean; cooldownMs: number }> {
+interface ReplyDecision {
+  reply: boolean;
+  cooldownMs: number;
+  /** The server's settings (hourly limits); null in DMs. */
+  settings: ReplySettings | null;
+}
+
+async function replyDecision(client: Client, message: Message): Promise<ReplyDecision> {
   const me = client.user;
-  if (!me) return { reply: false, cooldownMs: 0 };
+  if (!me) return { reply: false, cooldownMs: 0, settings: null };
   const db = getDb();
-  if (!message.guildId) return { reply: await getDmsEnabled(db), cooldownMs: DM_COOLDOWN_MS };
+  if (!message.guildId) return { reply: await getDmsEnabled(db), cooldownMs: DM_COOLDOWN_MS, settings: null };
 
   const settings = await getReplySettings(db, message.guildId);
   const botRole = message.guild?.members.me?.roles.botRole;
@@ -37,7 +46,7 @@ async function replyDecision(client: Client, message: Message): Promise<{ reply:
     isReplyToBot: message.mentions.repliedUser?.id === me.id,
     text: message.content,
   });
-  return { reply, cooldownMs: settings.cooldownSeconds * 1000 };
+  return { reply, cooldownMs: settings.cooldownSeconds * 1000, settings };
 }
 
 function cleanContent(client: Client, message: Message): string {
@@ -82,7 +91,7 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
     const userId = message.author.id;
     if (inFlight.has(userId)) return;
 
-    let decision: { reply: boolean; cooldownMs: number };
+    let decision: ReplyDecision;
     try {
       decision = await replyDecision(client, message);
     } catch (err) {
@@ -97,6 +106,14 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
     const now = Date.now();
     if (inFlight.has(userId) || now - (lastReplyAt.get(userId) ?? 0) < decision.cooldownMs) return;
     inFlight.add(userId);
+
+    // Hourly limits (quota guard): checked before any model call.
+    const gate = await quotaGate({ userId, guildId: message.guildId, settings: decision.settings, messageId: message.id });
+    if (gate.action !== "reply") {
+      if (gate.action === "notify") await sendReply(message, gate.text).catch(() => {});
+      inFlight.delete(userId);
+      return;
+    }
 
     // Discord's typing indicator lasts ~10s; refresh it while the model is slow.
     const channel = message.channel;

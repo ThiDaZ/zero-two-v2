@@ -85,6 +85,13 @@
       "when": 1797698923078,
       "tag": "0011_release_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797747639959,
+      "tag": "0012_quota_guard",
+      "breakpoints": true
     }
   ]
 }

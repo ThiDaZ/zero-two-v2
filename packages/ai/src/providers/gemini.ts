@@ -36,6 +36,18 @@ export function errorCode(err: unknown): string {
 const MAX_ERROR_MESSAGE = 300;
 
 /**
+ * How long the API asked us to wait, from a 429: Gemini sends RetryInfo
+ * (`"retryDelay": "37s"`) and/or "Please retry in 37.6s". Clamped to 5 s – 1 h.
+ * Null when the error says nothing (then the default cooldown applies).
+ */
+export function retryAfterMs(err: unknown): number | null {
+  const s = err instanceof Error ? err.message : String(err);
+  const m = s.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/) ?? s.match(/retry in (\d+(?:\.\d+)?)\s*s/i);
+  if (!m) return null;
+  return Math.min(3_600_000, Math.max(5_000, Math.ceil(Number(m[1]) * 1000)));
+}
+
+/**
  * Human-readable error for the admin's error log. Prefers the API's own
  * `error.message`; strips anything that looks like an API key. Our SDK errors
  * never include the prompt, so no user text ends up here.
@@ -179,7 +191,8 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
         report({ ...record, gaveUp: !retryable || (!models[i + 1] && lastPass) });
         if (!retryable) throw err;
         lastErr = err;
-        busyUntil.set(model, Date.now() + cooldownMs);
+        // Rate-limited: skip this model for as long as the API asked (each model has its own quota).
+        busyUntil.set(model, Date.now() + (retryAfterMs(err) ?? cooldownMs));
         const next = models[i + 1];
         console.warn(`[ai] ${model} busy (${String(err).match(/\b(429|500|503|504)\b|abort\w*|Empty response/i)?.[0] ?? "error"})${next ? `, trying ${next}` : ""}`);
       }

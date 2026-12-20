@@ -9,7 +9,8 @@
     "./lore": "./src/lore.ts",
     "./reply-rules": "./src/reply-rules.ts",
     "./announcements": "./src/announcements.ts",
-    "./changelog": "./src/changelog.ts"
+    "./changelog": "./src/changelog.ts",
+    "./quota": "./src/quota.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

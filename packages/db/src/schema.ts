@@ -32,7 +32,11 @@ export const messages = pgTable(
     content: text("content").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("messages_user_created_idx").on(t.userId, t.createdAt)],
+  (t) => [
+    index("messages_user_created_idx").on(t.userId, t.createdAt),
+    // Hourly per-server reply counts (quota guard).
+    index("messages_guild_created_idx").on(t.guildId, t.createdAt),
+  ],
 );
 
 /**
@@ -227,6 +231,10 @@ export const guilds = pgTable("guilds", {
   /** "zero two" / "02" in a message counts as a mention. */
   respondToName: boolean("respond_to_name").notNull().default(false),
   cooldownSeconds: integer("cooldown_seconds").notNull().default(3),
+  /** Replies per member per hour in this server. Null = the default. */
+  memberHourlyLimit: integer("member_hourly_limit"),
+  /** Replies per hour for the whole server. Null = the default. */
+  serverHourlyLimit: integer("server_hourly_limit"),
   settingsUpdatedAt: timestamp("settings_updated_at", { withTimezone: true }),
   /** Where announcements (maintenance, updates) are posted. Null = this server gets none. */
   announceChannelId: text("announce_channel_id"),
@@ -324,4 +332,21 @@ export const announcementDeliveries = pgTable(
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.announcementId, t.guildId, t.phase] })],
+);
+
+export const quotaScope = pgEnum("quota_scope", ["member", "server"]);
+
+/** One row each time someone hits an hourly limit (she tells them once per window). Shown on the Usage page. */
+export const quotaHits = pgTable(
+  "quota_hits",
+  {
+    id: serial("id").primaryKey(),
+    scope: quotaScope("scope").notNull(),
+    userId: text("user_id").notNull(),
+    /** Null in DMs. */
+    guildId: text("guild_id"),
+    limit: integer("limit").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("quota_hits_at_idx").on(t.at)],
 );

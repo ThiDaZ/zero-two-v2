@@ -1,7 +1,7 @@
 import { Client, Events, GatewayIntentBits, MessageFlags, Partials, Status } from "discord.js";
 import type { BotPhase } from "@zt/core";
 import { createProviderFromEnv } from "@zt/ai";
-import { pruneAiCalls, recordAiCall } from "@zt/core";
+import { pruneAiCalls, pruneQuotaHits, recordAiCall } from "@zt/core";
 import { getDb } from "@zt/db";
 import { startAnnouncer } from "./announcer";
 import { announceRelease } from "./release";
@@ -33,8 +33,8 @@ const provider = createProviderFromEnv({
 
 const DAY_MS = 86_400_000;
 const prune = () =>
-  pruneAiCalls(getDb())
-    .then((n) => n && console.log(`[usage] pruned ${n} old rows`))
+  Promise.all([pruneAiCalls(getDb()), pruneQuotaHits(getDb())])
+    .then(([calls, hits]) => (calls || hits) && console.log(`[usage] pruned ${calls} old calls, ${hits} old limit hits`))
     .catch((err) => console.warn("[usage] prune failed:", err instanceof Error ? err.message : err));
 
 client.once(Events.ClientReady, (c) => {
