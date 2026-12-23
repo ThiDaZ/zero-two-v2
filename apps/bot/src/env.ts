@@ -1,4 +1,5 @@
 import { listEnv, requireEnv } from "@zt/config";
+import { isPrimaryBot } from "@zt/core";
 
 export const env = {
   token: requireEnv("DISCORD_TOKEN"),
@@ -8,6 +9,8 @@ export const env = {
    * Manage reply settings in the admin (Servers page) instead.
    */
   legacyChatChannelIds: new Set(listEnv("BOT_CHANNEL_IDS")),
+  /** Production (Render), not a local copy: see core/primary.ts. */
+  isPrimary: isPrimaryBot(process.env),
 };
 
 /** Reply cooldown in DMs (servers use their own setting). */

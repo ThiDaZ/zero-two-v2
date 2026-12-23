@@ -40,12 +40,18 @@ const prune = () =>
 client.once(Events.ClientReady, (c) => {
   console.log(`[bot] logged in as ${c.user.tag} using ${provider.name}`);
   void syncCommands(c);
-  // Release notes first, so in "post" mode the announcer's first check already picks them up.
-  // Render sets RENDER_GIT_COMMIT; "back online" waits for a different commit than the one that sent the notice.
-  void announceRelease().then(() => startAnnouncer(c, { startedAt: new Date(startedAt), commit: process.env.RENDER_GIT_COMMIT || null }));
+  if (env.isPrimary) startBroadcasts(c);
+  else console.log("[bot] local copy: release notes and announcements are left to production (BOT_PRIMARY=true turns them on)");
   void prune();
   setInterval(prune, DAY_MS).unref();
 });
+
+/** Once for everyone, so only the primary bot does this. */
+function startBroadcasts(c: Client<true>): void {
+  // Release notes first, so in "post" mode the announcer's first check already picks them up.
+  // Render sets RENDER_GIT_COMMIT; "back online" waits for a different commit than the one that sent the notice.
+  void announceRelease().then(() => startAnnouncer(c, { startedAt: new Date(startedAt), commit: process.env.RENDER_GIT_COMMIT || null }));
+}
 
 registerGuildSync(client);
 client.on(Events.MessageCreate, createMessageHandler(client, provider));
