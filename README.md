@@ -31,7 +31,7 @@ packages/
    - `GEMINI_API_KEY` from https://aistudio.google.com/apikey
    - `DATABASE_URL`: Neon → your project → Connect → connection string
    - `ADMIN_USER` / `ADMIN_PASSWORD`: your admin login
-   - `ADMIN_SESSION_SECRET`: 32+ random characters (`openssl rand -base64 32`) used to sign the login cookie. The admin shows "locked" until both the password and this are set.
+   - `ADMIN_SESSION_SECRET`: 32+ random characters (`openssl rand -base64 32`) used to sign the login cookie. The admin shows "locked" until both the password and this are set. After 5 wrong tries from one IP within 15 minutes, login is blocked until the 15 minutes are over. The count is in the database (`login_attempts`), so it holds across Vercel instances and restarts.
 3. **Database:** `pnpm db:migrate`, then `pnpm lore:seed` to load her Darling in the FranXX lore
 4. **Slash commands:** nothing to do. The bot registers `/relationship`, `/memories` and `/forget` for every server each time it starts (and removes old server-only copies). To try a command change instantly in one test server: `pnpm commands:deploy --guild <serverId>`; `--clear-guild <serverId>` removes it again.
 5. **Run:** `pnpm dev` starts the bot and the admin (http://localhost:3100). Use `pnpm dev:bot` or `pnpm dev:admin` for just one.

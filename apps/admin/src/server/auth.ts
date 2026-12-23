@@ -2,7 +2,8 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { loginThrottle } from "./rateLimit";
+import { clearLoginAttempts, takeLoginAttempt } from "@zt/core";
+import { getDb } from "@zt/db";
 import {
   SESSION_COOKIE,
   SESSION_MAX_AGE_S,
@@ -33,19 +34,25 @@ export async function loginAction(_prev: LoginState, form: FormData): Promise<Lo
   if (!username || !password) return { error: "Enter your username and password." };
 
   const key = await clientKey();
-  const waitMs = loginThrottle.retryAfterMs(key);
+  let waitMs: number;
+  try {
+    waitMs = await takeLoginAttempt(getDb(), key);
+  } catch (err) {
+    // Fail closed: without the counter, guessing would be unlimited (and the admin is no use without the database).
+    console.error("[login] couldn't count the attempt:", err instanceof Error ? err.message : err);
+    return { error: "Can't sign you in right now. Try again in a minute." };
+  }
   if (waitMs > 0) {
     const minutes = Math.ceil(waitMs / 60_000);
     return { error: `Too many wrong tries. Wait ${minutes} minute${minutes === 1 ? "" : "s"} and try again.` };
   }
 
   if (!checkCredentials(cfg, username, password)) {
-    loginThrottle.recordFailure(key);
     await sleep(400 + Math.floor(Math.random() * 300)); // slow down guessing
     return { error: "Wrong username or password." };
   }
 
-  loginThrottle.reset(key);
+  await clearLoginAttempts(getDb(), key).catch((err) => console.warn("[login] attempts not cleared:", err instanceof Error ? err.message : err));
   (await cookies()).set(SESSION_COOKIE, createSessionToken(cfg), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
