@@ -8,6 +8,7 @@ export * from "./usage";
 export * from "./reply-rules";
 export * from "./guilds";
 export * from "./lease";
+export * from "./primary";
 export * from "./health";
 export * from "./announcements";
 export * from "./announcements-db";
