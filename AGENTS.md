@@ -28,13 +28,13 @@ pnpm redteam --only <ids> --repeat N   # needs GEMINI_API_KEY; required after pr
 CI (`.github/workflows/ci.yml`) runs typecheck, test, build and "migrations match schema" on every PR into `dev` or `main`.
 
 ## Git workflow (non-negotiable)
-- **Never commit or push to `main`, and never to `dev` directly.** Branch from `origin/dev` as `feature/…`, `fix/…`, `docs/…`, `chore/…` or `test/…`, open a PR **into `dev`**. Later `dev` → `main`. **Thidas merges PRs himself**: don't merge.
+- **Never commit or push to `main`, and never to `dev` directly.** Branch from `origin/dev` as `feature/…`, `fix/…`, `docs/…`, `chore/…` or `test/…`, open a PR **into `dev`**. Later `dev` → `main`. **The maintainer merges PRs**: don't merge.
 - If the work depends on an open PR, branch from that PR's branch and write "Stacked on #N, merge it first" at the top of the PR body.
 - **Small Conventional Commits, one logical change each** (`feat(core): …`, `fix(admin): …`, `test(redteam): …`, `docs: …`, `chore: version x.y.z`). Stage specific paths. **Never `git add -A` / `git add .`** and never one big commit.
 - Use the git identity already configured on the machine; don't change or override it.
 - Reference the issue: `(#32)` in commit subjects, `Closes #32` in the PR body.
 - After pushing, **watch the PR's CI run to the end** (`gh run watch <id> --exit-status`) before saying it's green.
-- Don't change repo visibility, branch protection or GitHub settings: Thidas does that.
+- Don't change repo visibility, branch protection or GitHub settings: the maintainer does that.
 
 ## How a feature is built
 Work in slices, each with its own commit, roughly in this order:
@@ -48,7 +48,7 @@ Work in slices, each with its own commit, roughly in this order:
 
 Before writing code, read the files you'll touch and find an existing example of the same pattern (e.g. `quota.ts` / `quota-db.ts` / `apps/bot/src/quota.ts` for a guard, `budgetActions.ts` + `BudgetPanel.tsx` for an admin setting). Reuse shared helpers instead of duplicating logic.
 
-For design questions, answer with a **comparison table and one recommendation**, then wait for "proceed". Thidas approves one slice or feature at a time.
+For design questions, answer with a **comparison table and one recommendation**, then wait for "proceed". The maintainer approves one slice or feature at a time.
 
 ## Verify for real
 "Tests pass" is not enough. Before reporting done:
@@ -81,7 +81,7 @@ For design questions, answer with a **comparison table and one recommendation**,
 - After any prompt, persona, safety or model change: run the relevant `pnpm redteam` cases (add a case for the bug you fixed) and put the before/after pass count in the PR.
 
 ## Secrets
-- **Never read, print or handle tokens or API keys.** Don't open `.env`. If a new setting is needed, ask Thidas to put it in `.env` and add it to `.env.example` with an empty value and a comment.
+- **Never read, print or handle tokens or API keys.** Don't open `.env`. If a new setting is needed, ask the maintainer to put it in `.env` and add it to `.env.example` with an empty value and a comment.
 - The repo is public (MIT, artwork excluded). Check that nothing secret or personal goes into commits, fixtures or PR text.
 
 ## PRs and reports
