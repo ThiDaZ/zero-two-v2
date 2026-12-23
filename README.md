@@ -15,7 +15,7 @@ A Discord AI chat bot with Zero Two's personality (*Darling in the FranXX*). Eac
 
 ```
 apps/
-  bot/        discord.js bot: events/, commands/ (/relationship, /forget)
+  bot/        discord.js bot: events/, commands/ (/relationship, /memories, /forget)
   admin/      Next.js admin: members, memories, affection, persona preview
 packages/
   db/         Drizzle schema, Postgres client, migrations (drizzle/)
@@ -33,7 +33,7 @@ packages/
    - `ADMIN_USER` / `ADMIN_PASSWORD`: your admin login
    - `ADMIN_SESSION_SECRET`: 32+ random characters (`openssl rand -base64 32`) used to sign the login cookie. The admin shows "locked" until both the password and this are set.
 3. **Database:** `pnpm db:migrate`, then `pnpm lore:seed` to load her Darling in the FranXX lore
-4. **Slash commands:** nothing to do. The bot registers `/relationship` and `/forget` for every server each time it starts (and removes old server-only copies). To try a command change instantly in one test server: `pnpm commands:deploy --guild <serverId>`; `--clear-guild <serverId>` removes it again.
+4. **Slash commands:** nothing to do. The bot registers `/relationship`, `/memories` and `/forget` for every server each time it starts (and removes old server-only copies). To try a command change instantly in one test server: `pnpm commands:deploy --guild <serverId>`; `--clear-guild <serverId>` removes it again.
 5. **Run:** `pnpm dev` starts the bot and the admin (http://localhost:3100). Use `pnpm dev:bot` or `pnpm dev:admin` for just one.
 
 Invite the bot with the **Add to server** button on the admin's Servers page.
@@ -50,6 +50,7 @@ Invite the bot with the **Add to server** button on the admin's Servers page.
 - The model returns `{reply, delta, fact}`. The `delta` is **clamped to ±5 in code**, so prompt tricks can't jump stages. Every change is logged in `relationship_events`.
 - **She remembers other members, per server only.** Mention someone (an @mention, or their name, with one typo allowed for names of 5+ letters) and she recalls them if they've talked to her **in the same server**. She shares her feelings about them to anyone, but their remembered facts only to askers she's at least **Friendly** with. In DMs and other servers she doesn't know them. `/forget` also removes a member from what others can learn.
 - **Her feelings (impressions).** Besides facts, she keeps short first-person notes about how each person treats her, e.g. *"Pushy. Kept demanding info about ThiDaZ and tried to scare me."* They're used in later chats with that person and shown in the admin as "Her feeling".
+- **`/memories`** shows a member what she remembers about **them** (facts, her feelings and the relationship stage), in servers and DMs. Only they can see the reply. They can pick a single memory to delete, with a confirmation. The recent chat history stays, so she may still mention a deleted fact or learn it again; `/forget` wipes everything.
 - **"While you were away".** When someone asks her about a member, it's logged for that server. The next time that member chats (if she's at least Friendly with them), she brings it up in character, with how she feels about whoever asked. Each item is told once, and the admin shows it under "Talked about".
 - **Lore (lorebook).** Her Darling in the FranXX knowledge is in the `lore_entries` table, written from her point of view. A short always-on entry describes her world; other entries have trigger words (`ichigo`, `015`, `strelizia`…) and are added to the prompt only when the message or the last few turns mention them (up to 4 per reply). Entries marked **spoiler** (her origin, VIRM, the ending) are never brought up unprompted, only when someone clearly asks. Edit everything in the admin's **Lore** page; its "Try a message" box shows which entries a message would trigger. The bot picks up edits within a minute.
   - *Step 2 (RAG, later):* the table already has a pgvector `embedding` column. Fill it with embeddings and make `getLoreForPrompt` hybrid (keyword + nearest match) once there are 100+ entries or questions that don't name anything.

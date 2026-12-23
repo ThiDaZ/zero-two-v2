@@ -7,6 +7,14 @@ How to write a release:
 - Body: short and friendly, written for Discord members (not for developers). Discord formatting works. Max 1600 characters.
 - Anything inside `<!-- … -->` stays here and is never posted.
 
+## 0.5.0 - See what I remember about you
+- Use `/memories` to see what I've kept about you: things you told me, and how I feel about you. Yes, the honest version.
+- Don't like one? Pick it and I'll forget just that. I'll ask first, in case you change your mind.
+- Only you can see it, and it works in DMs too.
+- I may still bring something up from our recent chat. If you want everything gone, that's what `/forget` is for.
+
+<!-- Dev notes: /memories (#33). Ephemeral, caller only. Paged list (10 per page) with a select menu, deletes by memory id with a confirm step. Same memories table as the admin's Members page; no migration. -->
+
 ## 0.4.0 - I can see your pictures now
 - Send me memes, fan art, screenshots or GIFs and I'll actually look at them. Up to 3 per message, and a GIF shows me its first frame.
 - Ask me about someone else's picture by replying to it and pinging me.

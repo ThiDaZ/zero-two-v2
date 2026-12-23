@@ -232,9 +232,33 @@ export async function forgetUser(db: Db, userId: string, opts: { resetAffection?
   if (opts.resetAffection) await setAffection(db, userId, 0, "reset");
 }
 
-export async function deleteMemories(db: Db, userId: string, ids: number[]): Promise<void> {
-  if (ids.length === 0) return;
-  await db.delete(memories).where(and(eq(memories.userId, userId), inArray(memories.id, ids)));
+export interface OwnMemories {
+  affection: number;
+  /** Facts, then impressions; each oldest → newest. */
+  memories: Pick<Memory, "id" | "kind" | "content">[];
+}
+
+/** Everything she keeps about one member, for `/memories`. Read-only: doesn't create the user. */
+export async function getOwnMemories(db: Db, userId: string): Promise<OwnMemories> {
+  const [[user], rows] = await Promise.all([
+    db.select({ affection: users.affection }).from(users).where(eq(users.id, userId)),
+    db
+      .select({ id: memories.id, kind: memories.kind, content: memories.content })
+      .from(memories)
+      .where(eq(memories.userId, userId))
+      .orderBy(asc(memories.kind), asc(memories.createdAt), asc(memories.id)),
+  ]);
+  return { affection: user?.affection ?? 0, memories: rows };
+}
+
+/** Delete this member's memories by id (other members' ids are ignored). Returns how many were deleted. */
+export async function deleteMemories(db: Db, userId: string, ids: number[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  const deleted = await db
+    .delete(memories)
+    .where(and(eq(memories.userId, userId), inArray(memories.id, ids)))
+    .returning({ id: memories.id });
+  return deleted.length;
 }
 
 export type { Memory };

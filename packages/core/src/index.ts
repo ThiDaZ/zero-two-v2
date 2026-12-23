@@ -1,5 +1,6 @@
 export * from "./relationship";
 export * from "./memory";
+export * from "./memories-view";
 export * from "./people";
 export * from "./lore";
 export * from "./lore-db";
