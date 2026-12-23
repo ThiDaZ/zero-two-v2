@@ -10,6 +10,8 @@ export * from "./guilds";
 export * from "./lease";
 export * from "./primary";
 export * from "./login-throttle";
+export * from "./admin-session";
+export * from "./admin-session-db";
 export * from "./health";
 export * from "./announcements";
 export * from "./announcements-db";
