@@ -6,34 +6,34 @@ import { getMentionedPeople, matchMentionedMembers, withinOneEdit } from "./peop
 
 describe("matchMentionedMembers (pure)", () => {
   const members = [
-    { userId: "1", names: ["Thidas", "thidas_dev"] },
+    { userId: "1", names: ["Daniel", "daniel_dev"] },
     { userId: "2", names: ["Ichigo", null] },
     { userId: "3", names: ["Al"] }, // too short to match by name
   ];
 
   it("matches whole-word names case-insensitively", () => {
-    expect(matchMentionedMembers("do you know thidas?", members, [])).toEqual(["1"]);
-    expect(matchMentionedMembers("what about THIDAS_DEV", members, [])).toEqual(["1"]);
+    expect(matchMentionedMembers("do you know daniel?", members, [])).toEqual(["1"]);
+    expect(matchMentionedMembers("what about DANIEL_DEV", members, [])).toEqual(["1"]);
   });
   it("does not match inside other words", () => {
-    expect(matchMentionedMembers("thidasss is cool", members, [])).toEqual([]);
+    expect(matchMentionedMembers("danielss is cool", members, [])).toEqual([]);
     expect(matchMentionedMembers("ichigofan", members, [])).toEqual([]);
   });
   it("ignores names shorter than 3 chars", () => {
     expect(matchMentionedMembers("al is here", members, [])).toEqual([]);
   });
   it("puts explicit @mentions first, ignores unknown mentions, caps the count", () => {
-    expect(matchMentionedMembers("thidas and ichigo", members, ["2", "999"])).toEqual(["2", "1"]);
-    expect(matchMentionedMembers("thidas ichigo", members, [], 1)).toEqual(["1"]);
+    expect(matchMentionedMembers("daniel and ichigo", members, ["2", "999"])).toEqual(["2", "1"]);
+    expect(matchMentionedMembers("daniel ichigo", members, [], 1)).toEqual(["1"]);
   });
 
   it("tolerates one typo for names of 5+ letters, exact matches first", () => {
     const real = [
-      { userId: "a", names: ["ThiDaZ", "thidaz"] },
-      { userId: "b", names: ["Thidas"] },
+      { userId: "a", names: ["Danial", "danial"] },
+      { userId: "b", names: ["Daniel"] },
     ];
-    expect(matchMentionedMembers("do you know thidas?", [real[0]!], [])).toEqual(["a"]);
-    expect(matchMentionedMembers("do you know thidas?", real, [])).toEqual(["b", "a"]);
+    expect(matchMentionedMembers("do you know daniel?", [real[0]!], [])).toEqual(["a"]);
+    expect(matchMentionedMembers("do you know daniel?", real, [])).toEqual(["b", "a"]);
     expect(matchMentionedMembers("ichgo?", members, [])).toEqual(["2"]); // missing letter
     expect(matchMentionedMembers("thidxyz", [real[0]!], [])).toEqual([]); // 2+ edits
     expect(matchMentionedMembers("bal", [{ userId: "s", names: ["Bob"] }], [])).toEqual([]); // short names stay exact
@@ -42,18 +42,18 @@ describe("matchMentionedMembers (pure)", () => {
 
 describe("withinOneEdit", () => {
   it.each([
-    ["thidas", "thidaz", true],
+    ["daniel", "danial", true],
     ["ichgo", "ichigo", true],
     ["ichigoo", "ichigo", true],
-    ["thidas", "thidas", true],
-    ["thidas", "thomas", false],
+    ["daniel", "daniel", true],
+    ["daniel", "dennis", false],
     ["abc", "abcde", false],
   ])("%s vs %s → %s", (a, b, ok) => expect(withinOneEdit(a, b)).toBe(ok));
 });
 
 describe("getMentionedPeople (DB, server-scoped)", () => {
   let db: Db;
-  const thidas = { id: "200000000000000001", username: "thidas", displayName: "Thidas" };
+  const daniel = { id: "200000000000000001", username: "daniel", displayName: "Daniel" };
   const alt = { id: "200000000000000002", username: "alt_account", displayName: "Alt" };
   const GUILD = "900000000000000001";
   const OTHER_GUILD = "900000000000000002";
@@ -61,26 +61,26 @@ describe("getMentionedPeople (DB, server-scoped)", () => {
   beforeAll(async () => {
     db = await createTestDb();
 
-    await getChatContext(db, thidas);
+    await getChatContext(db, daniel);
     await recordExchange(db, {
-      userId: thidas.id, guildId: GUILD, channelId: "c", userText: "I made honey toast", replyText: "Mine!",
-      rawDelta: 5, newFact: "Makes honey toast", guildDisplayName: "Thidas",
+      userId: daniel.id, guildId: GUILD, channelId: "c", userText: "I made honey toast", replyText: "Mine!",
+      rawDelta: 5, newFact: "Makes honey toast", guildDisplayName: "Daniel",
     });
     await getChatContext(db, alt);
   });
 
-  const ask = (guildId: string | null, askerScore: number, text = "do you know thidas?") =>
+  const ask = (guildId: string | null, askerScore: number, text = "do you know daniel?") =>
     getMentionedPeople(db, { guildId, askerId: alt.id, askerScore, text, mentionedIds: [] });
 
   it("recalls a member of the same server", async () => {
     const r = await ask(GUILD, 20);
-    expect(r.people.map((p) => p.name)).toEqual(["Thidas"]);
+    expect(r.people.map((p) => p.name)).toEqual(["Daniel"]);
     expect(r.people[0]!.score).toBe(5);
     expect(r.people[0]!.facts).toEqual(["Makes honey toast"]);
   });
 
   it("works with an explicit @mention too", async () => {
-    const r = await getMentionedPeople(db, { guildId: GUILD, askerId: alt.id, askerScore: 20, text: "@Thidas", mentionedIds: [thidas.id] });
+    const r = await getMentionedPeople(db, { guildId: GUILD, askerId: alt.id, askerScore: 20, text: "@Daniel", mentionedIds: [daniel.id] });
     expect(r.people).toHaveLength(1);
   });
 
@@ -97,17 +97,17 @@ describe("getMentionedPeople (DB, server-scoped)", () => {
   });
 
   it("never returns the asker themselves", async () => {
-    const r = await getMentionedPeople(db, { guildId: GUILD, askerId: thidas.id, askerScore: 50, text: "I am thidas", mentionedIds: [] });
+    const r = await getMentionedPeople(db, { guildId: GUILD, askerId: daniel.id, askerScore: 50, text: "I am daniel", mentionedIds: [] });
     expect(r.people).toEqual([]);
   });
 
   it("stage reflects current affection", async () => {
-    await setAffection(db, thidas.id, 90);
+    await setAffection(db, daniel.id, 90);
     expect((await ask(GUILD, 20)).people[0]!.stage.id).toBe("darling");
   });
 
   it("/forget removes them from what others can learn", async () => {
-    await forgetUser(db, thidas.id);
+    await forgetUser(db, daniel.id);
     expect((await ask(GUILD, 50)).people).toEqual([]);
   });
 });
