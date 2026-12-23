@@ -31,7 +31,7 @@ CI (`.github/workflows/ci.yml`) runs typecheck, test, build and "migrations matc
 - **Never commit or push to `main`, and never to `dev` directly.** Branch from `origin/dev` as `feature/…`, `fix/…`, `docs/…`, `chore/…` or `test/…`, open a PR **into `dev`**. Later `dev` → `main`. **Thidas merges PRs himself**: don't merge.
 - If the work depends on an open PR, branch from that PR's branch and write "Stacked on #N, merge it first" at the top of the PR body.
 - **Small Conventional Commits, one logical change each** (`feat(core): …`, `fix(admin): …`, `test(redteam): …`, `docs: …`, `chore: version x.y.z`). Stage specific paths. **Never `git add -A` / `git add .`** and never one big commit.
-- Commit as: `git -c user.name=Thidas -c user.email=wthidas95@gmail.com commit -m "…"`.
+- Use the git identity already configured on the machine; don't change or override it.
 - Reference the issue: `(#32)` in commit subjects, `Closes #32` in the PR body.
 - After pushing, **watch the PR's CI run to the end** (`gh run watch <id> --exit-status`) before saying it's green.
 - Don't change repo visibility, branch protection or GitHub settings: Thidas does that.
