@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { isAdmin, requireAdmin } from "@/server/guard";
+import { hasRole, requireRole } from "@/server/guard";
 import { getUserDetail, getUserName } from "@/server/queries";
 import { UserDetailView } from "./UserDetailView";
 
@@ -11,13 +11,13 @@ const SNOWFLAKE = /^\d{5,25}$/;
 /** Tab shows the member's name. Never reveals it to signed-out visitors. */
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  if (!SNOWFLAKE.test(id) || !(await isAdmin())) return { title: "Member" };
+  if (!SNOWFLAKE.test(id) || !(await hasRole("owner"))) return { title: "Member" };
   const name = await getUserName(id).catch(() => null);
   return { title: name ?? "Member not found" };
 }
 
 export default async function UserPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireAdmin();
+  await requireRole("owner");
   const { id } = await params;
   if (!SNOWFLAKE.test(id)) notFound();
   const detail = await getUserDetail(id);

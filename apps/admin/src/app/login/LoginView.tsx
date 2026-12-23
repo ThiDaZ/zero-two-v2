@@ -87,7 +87,7 @@ export function LoginView({ next, locked }: { next: string; locked: boolean }) {
             </Button>
           </Form>
 
-          <p className={styles.footnote}>Stays signed in on this device for 7 days.</p>
+          <p className={styles.footnote}>Stays signed in on this device until you&apos;ve been away for 7 days, 30 days at most.</p>
         </div>
       </section>
     </main>

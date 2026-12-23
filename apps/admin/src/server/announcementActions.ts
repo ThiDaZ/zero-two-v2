@@ -14,7 +14,7 @@ import {
   type ReleaseNotesMode,
 } from "@zt/core";
 import { getDb } from "@zt/db";
-import { SESSION_EXPIRED, isAdmin } from "./guard";
+import { SESSION_EXPIRED, hasRole } from "./guard";
 
 export type AnnounceResult = { ok: true; id?: number } | { ok: false; error: string };
 
@@ -27,7 +27,7 @@ const validId = (id: unknown): id is number => Number.isInteger(id) && (id as nu
  * `replacesDraftId`: the form was editing a release-notes draft; that draft is discarded.
  */
 export async function createAnnouncementAction(raw: unknown, replacesDraftId?: number | null): Promise<AnnounceResult> {
-  if (!(await isAdmin())) return { ok: false, error: SESSION_EXPIRED };
+  if (!(await hasRole("owner"))) return { ok: false, error: SESSION_EXPIRED };
   const v = validateAnnouncement(raw);
   if (!v.ok) return v;
   const db = getDb();
@@ -42,7 +42,7 @@ export async function createAnnouncementAction(raw: unknown, replacesDraftId?: n
 }
 
 export async function cancelAnnouncementAction(id: number): Promise<AnnounceResult> {
-  if (!(await isAdmin())) return { ok: false, error: SESSION_EXPIRED };
+  if (!(await hasRole("owner"))) return { ok: false, error: SESSION_EXPIRED };
   if (!Number.isInteger(id) || id <= 0) return { ok: false, error: "Invalid announcement" };
   const ok = await cancelAnnouncement(getDb(), id);
   revalidatePath("/announcements");
@@ -50,7 +50,7 @@ export async function cancelAnnouncementAction(id: number): Promise<AnnounceResu
 }
 
 export async function sendDraftAction(id: number): Promise<AnnounceResult> {
-  if (!(await isAdmin())) return { ok: false, error: SESSION_EXPIRED };
+  if (!(await hasRole("owner"))) return { ok: false, error: SESSION_EXPIRED };
   if (!validId(id)) return { ok: false, error: "Invalid announcement" };
   const ok = await sendDraft(getDb(), id);
   revalidatePath("/announcements");
@@ -58,7 +58,7 @@ export async function sendDraftAction(id: number): Promise<AnnounceResult> {
 }
 
 export async function setReleaseNotesModeAction(mode: ReleaseNotesMode): Promise<AnnounceResult> {
-  if (!(await isAdmin())) return { ok: false, error: SESSION_EXPIRED };
+  if (!(await hasRole("owner"))) return { ok: false, error: SESSION_EXPIRED };
   if (!RELEASE_NOTES_MODES.includes(mode)) return { ok: false, error: "Invalid option" };
   await setReleaseNotesMode(getDb(), mode);
   revalidatePath("/announcements");
@@ -66,13 +66,13 @@ export async function setReleaseNotesModeAction(mode: ReleaseNotesMode): Promise
 }
 
 export async function getDeliveriesAction(id: number): Promise<{ ok: true; rows: DeliveryRow[] } | { ok: false; error: string }> {
-  if (!(await isAdmin())) return { ok: false, error: SESSION_EXPIRED };
+  if (!(await hasRole("owner"))) return { ok: false, error: SESSION_EXPIRED };
   if (!Number.isInteger(id) || id <= 0) return { ok: false, error: "Invalid announcement" };
   return { ok: true, rows: await getDeliveries(getDb(), id) };
 }
 
 export async function setAnnounceChannelAction(guildId: string, channelId: string | null): Promise<AnnounceResult> {
-  if (!(await isAdmin())) return { ok: false, error: SESSION_EXPIRED };
+  if (!(await hasRole("owner"))) return { ok: false, error: SESSION_EXPIRED };
   if (typeof guildId !== "string" || !SNOWFLAKE.test(guildId)) return { ok: false, error: "Invalid server id" };
   if (channelId !== null && (typeof channelId !== "string" || !SNOWFLAKE.test(channelId))) return { ok: false, error: "Invalid channel" };
   const res = await setAnnounceChannel(getDb(), guildId, channelId);
