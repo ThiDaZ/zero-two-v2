@@ -49,13 +49,11 @@ export async function signInDiscordAdmin(
   return user ?? null; // no row back = disabled
 }
 
-export type NewAdminSession = { device: string } & (
-  | { method: "discord"; adminUserId: number }
-  | { method: "password"; credentialVersion: string }
-);
+/** How someone just proved who they are. */
+export type AdminLogin = { method: "discord"; adminUserId: number } | { method: "password"; credentialVersion: string };
 
 /** Starts a session and returns the token for the cookie. It can't be read back later. */
-export async function createAdminSession(db: Db, input: NewAdminSession, now = new Date()): Promise<string> {
+export async function createAdminSession(db: Db, input: AdminLogin & { device: string }, now = new Date()): Promise<string> {
   const token = newSessionToken();
   await db.insert(adminSessions).values({
     ...input,
