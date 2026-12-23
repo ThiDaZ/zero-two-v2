@@ -58,7 +58,8 @@ export function registerGuildSync(client: Client): void {
   client.once(Events.ClientReady, async (c) => {
     const all = [...c.guilds.cache.values()];
     for (const g of all) await sync(g).catch(log(`sync ${g.id}`));
-    const gone = await markMissingGuildsLeft(getDb(), all.map((g) => g.id)).catch((err) => (log("mark missing")(err), 0));
+    // A local bot is in other servers than production, so it can't tell which ones production left.
+    const gone = env.isPrimary ? await markMissingGuildsLeft(getDb(), all.map((g) => g.id)).catch((err) => (log("mark missing")(err), 0)) : 0;
     console.log(`[guilds] synced ${all.length} server(s)${gone ? `, ${gone} marked as left` : ""}`);
   });
 
@@ -69,7 +70,7 @@ export function registerGuildSync(client: Client): void {
   client.on(Events.GuildDelete, (g) => {
     if (!g.available) return; // Discord outage, not a removal
     console.log(`[guilds] removed from ${g.name} (${g.id})`);
-    void markGuildLeft(getDb(), g.id).catch(log(`leave ${g.id}`));
+    if (env.isPrimary) void markGuildLeft(getDb(), g.id).catch(log(`leave ${g.id}`));
   });
   client.on(Events.GuildUpdate, (_old, g) => syncSoon(g));
   client.on(Events.ChannelCreate, (ch) => syncSoon(ch.guild));
