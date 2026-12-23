@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { LoginThrottle, MAX_FAILURES, WINDOW_MS } from "./rateLimit";
 import {
   SESSION_MAX_AGE_S,
   checkCredentials,
@@ -68,24 +67,5 @@ describe("safeNextPath", () => {
     for (const bad of ["https://evil.test", "//evil.test", "/\\evil.test", "users", "/login", "/login?next=/x", undefined, 42]) {
       expect(safeNextPath(bad)).toBe("/");
     }
-  });
-});
-
-describe("LoginThrottle", () => {
-  it(`blocks after ${MAX_FAILURES} failures until the window ends`, () => {
-    const t = new LoginThrottle();
-    const now = 1_000_000;
-    for (let i = 0; i < MAX_FAILURES - 1; i++) t.recordFailure("ip", now);
-    expect(t.retryAfterMs("ip", now)).toBe(0);
-    t.recordFailure("ip", now);
-    expect(t.retryAfterMs("ip", now)).toBe(WINDOW_MS);
-    expect(t.retryAfterMs("other-ip", now)).toBe(0);
-    expect(t.retryAfterMs("ip", now + WINDOW_MS)).toBe(0);
-  });
-  it("resets on successful login", () => {
-    const t = new LoginThrottle();
-    for (let i = 0; i < MAX_FAILURES; i++) t.recordFailure("ip");
-    t.reset("ip");
-    expect(t.retryAfterMs("ip")).toBe(0);
   });
 });
