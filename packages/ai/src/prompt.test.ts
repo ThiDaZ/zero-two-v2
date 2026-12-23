@@ -8,11 +8,11 @@ const base: PromptInput = {
   score: 0,
   facts: [],
   history: [],
-  message: "do you know thidas?",
+  message: "do you know daniel?",
 };
-const thidas = {
+const daniel = {
   userId: "1",
-  name: "Thidas",
+  name: "Daniel",
   stage: STAGES[2]!,
   score: 25,
   facts: ["Makes honey toast"],
@@ -36,8 +36,8 @@ describe("buildPrompt: safety overrides", () => {
 
 describe("buildPrompt: other people", () => {
   it("lists known server members with facts and her feelings when allowed", () => {
-    const p = buildPrompt({ ...base, inServer: true, others: { people: [thidas], factsShared: true } });
-    expect(p).toContain("- Thidas: a member of this server you know");
+    const p = buildPrompt({ ...base, inServer: true, others: { people: [daniel], factsShared: true } });
+    expect(p).toContain("- Daniel: a member of this server you know");
     expect(p).toContain("Makes honey toast");
     expect(p).toContain("Says my horns are awesome");
     expect(p).not.toContain("don't trust Alt enough");
@@ -47,7 +47,7 @@ describe("buildPrompt: other people", () => {
     const p = buildPrompt({
       ...base,
       inServer: true,
-      others: { people: [{ ...thidas, facts: [], impressions: [] }], factsShared: false },
+      others: { people: [{ ...daniel, facts: [], impressions: [] }], factsShared: false },
     });
     expect(p).toContain("don't trust Alt enough");
     expect(p).not.toContain("Makes honey toast");
@@ -62,7 +62,7 @@ describe("buildPrompt: other people", () => {
   it("never shares other people in DMs", () => {
     const p = buildPrompt({ ...base, inServer: false });
     expect(p).toContain("This is a private DM");
-    expect(p).not.toContain("Thidas:");
+    expect(p).not.toContain("Daniel:");
   });
 });
 
@@ -109,7 +109,7 @@ describe("buildPrompt: impressions and away news", () => {
   it("tells the speaker who asked about them while away", () => {
     const p = buildPrompt({
       ...base,
-      speakerName: "ThiDaZ",
+      speakerName: "Kenji",
       inServer: true,
       awayNews: {
         ids: [1, 2],
@@ -120,15 +120,15 @@ describe("buildPrompt: impressions and away news", () => {
             stage: STAGES[1]!,
             score: -11,
             impressions: ["Pushy pest. Threatened me."],
-            snippets: ["do you know thidaz", "DO YOU KNOW THIDAZ"],
+            snippets: ["do you know kenji", "DO YOU KNOW KENJI"],
             count: 2,
           },
         ],
       },
     });
-    expect(p).toContain("=== WHILE THIDAZ WAS AWAY ===");
-    expect(p).toContain("chopsticks asked about ThiDaZ 2 times");
-    expect(p).toContain('"DO YOU KNOW THIDAZ"');
+    expect(p).toContain("=== WHILE KENJI WAS AWAY ===");
+    expect(p).toContain("chopsticks asked about Kenji 2 times");
+    expect(p).toContain('"DO YOU KNOW KENJI"');
     expect(p).toContain("Pushy pest. Threatened me.");
     expect(p).toContain("Bring it up naturally");
   });
