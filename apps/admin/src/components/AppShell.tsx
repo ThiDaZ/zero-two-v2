@@ -7,6 +7,7 @@ import {
   ClusterOutlined,
   DesktopOutlined,
   HeartOutlined,
+  LaptopOutlined,
   LogoutOutlined,
   MenuOutlined,
   MoonOutlined,
@@ -31,6 +32,7 @@ const NAV = [
   { href: "/persona", icon: <HeartOutlined />, label: "Persona" },
   { href: "/announcements", icon: <NotificationOutlined />, label: "Announcements" },
   { href: "/usage", icon: <BarChartOutlined />, label: "Usage" },
+  { href: "/devices", icon: <LaptopOutlined />, label: "Devices" },
 ];
 
 /** Below this width (phones and tablets) the sidebar lives in a drawer. Keep in sync with AppShell.module.css. */
