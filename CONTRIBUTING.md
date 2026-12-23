@@ -5,6 +5,9 @@ Thanks for helping Zero Two get better! A few rules keep the project easy to rev
 ## Setup
 See **Setup** in the [README](README.md). Use your **own** Discord application and, ideally, your own Neon database or branch. Never test with someone else's bot token.
 
+## Using an AI coding agent?
+Point it at [AGENTS.md](AGENTS.md) (Claude Code reads it through `CLAUDE.md`): it has the workflow, build order, verification steps and UI rules this project expects.
+
 ## Workflow
 - Branch from `dev`: `feature/…`, `fix/…`, `docs/…` or `chore/…`. Open the PR **into `dev`**; `dev` is merged into `main` for releases.
 - **Small, focused commits** using [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`, `chore:`, `test:`, `ci:`. One logical change per commit.
