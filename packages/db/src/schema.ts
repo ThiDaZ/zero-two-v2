@@ -364,3 +364,12 @@ export const quotaHits = pgTable(
   },
   (t) => [index("quota_hits_at_idx").on(t.at)],
 );
+
+/** Admin login tries per IP in the current window. In the database because every serverless instance has its own memory. */
+export const loginAttempts = pgTable("login_attempts", {
+  /** Client IP. */
+  key: text("key").primaryKey(),
+  attempts: integer("attempts").notNull(),
+  /** End of the window; the row is stale afterwards and gets deleted. */
+  resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
+});
