@@ -15,7 +15,7 @@ export interface MemberName {
 }
 
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-/** Names this long may match with one typo ("thidas" ↔ "thidaz"). Shorter names must match exactly. */
+/** Names this long may match with one typo ("daniel" ↔ "danial"). Shorter names must match exactly. */
 const FUZZY_MIN_LENGTH = 5;
 
 /** True when a and b differ by at most one insert, delete or substitution. */
