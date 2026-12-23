@@ -1,9 +1,11 @@
 "use client";
 
+import { DiscordFilled } from "@ant-design/icons";
 import { Alert, Button, Form, Input } from "antd";
 import Image from "next/image";
 import { startTransition, useActionState, useEffect } from "react";
-import { loginAction, type LoginState } from "@/server/auth";
+import { useFormStatus } from "react-dom";
+import { discordLoginAction, loginAction, type LoginState } from "@/server/auth";
 import styles from "./login.module.css";
 
 interface Values {
@@ -11,7 +13,25 @@ interface Values {
   password: string;
 }
 
-export function LoginView({ next, locked }: { next: string; locked: boolean }) {
+function DiscordButton() {
+  const { pending } = useFormStatus();
+  return (
+    <Button type="primary" size="large" htmlType="submit" block loading={pending} icon={<DiscordFilled />} className={styles.submit}>
+      Log in with Discord
+    </Button>
+  );
+}
+
+export interface LoginViewProps {
+  next: string;
+  /** Which ways to sign in are switched on. */
+  discord: boolean;
+  password: boolean;
+  /** Why the last Discord login or page visit ended up here. */
+  error?: string;
+}
+
+export function LoginView({ next, discord, password, error }: LoginViewProps) {
   const [form] = Form.useForm<Values>();
   const [state, formAction, pending] = useActionState<LoginState, FormData>(loginAction, {});
 
@@ -21,6 +41,9 @@ export function LoginView({ next, locked }: { next: string; locked: boolean }) {
     form.setFieldValue("password", "");
     form.getFieldInstance("password")?.focus?.();
   }, [state, form]);
+
+  const locked = !discord && !password;
+  const shownError = state.error ?? error;
 
   const onFinish = (values: Values) => {
     const data = new FormData();
@@ -56,38 +79,50 @@ export function LoginView({ next, locked }: { next: string; locked: boolean }) {
               title="Admin is locked"
               description={
                 <>
-                  Set <code>ADMIN_PASSWORD</code> and <code>ADMIN_SESSION_SECRET</code> in the root <code>.env</code>, then restart.
+                  No way to sign in is set up. Add the Discord login or password settings from <code>.env.example</code>, then restart.
                 </>
               }
             />
           )}
-          {!locked && state.error && <Alert type="error" className={styles.alert} title={state.error} />}
+          {!locked && shownError && <Alert type="error" className={styles.alert} title={shownError} />}
 
-          <Form<Values>
-            form={form}
-            layout="vertical"
-            requiredMark={false}
-            disabled={locked || pending}
-            onFinish={onFinish}
-            size="large"
-          >
-            <Form.Item
-              label="Username"
-              name="username"
-              normalize={(v: string) => v.replace(/\s/g, "")}
-              rules={[{ required: true, whitespace: true, message: "Enter your username" }]}
+          {discord && (
+            <form action={discordLoginAction}>
+              <input type="hidden" name="next" value={next} />
+              <DiscordButton />
+            </form>
+          )}
+          {discord && password && <p className={styles.or}>or with the emergency password</p>}
+
+          {password && (
+            <Form<Values>
+              form={form}
+              layout="vertical"
+              requiredMark={false}
+              disabled={pending}
+              onFinish={onFinish}
+              size="large"
             >
-              <Input autoComplete="username" autoFocus maxLength={256} spellCheck={false} />
-            </Form.Item>
-            <Form.Item label="Password" name="password" rules={[{ required: true, message: "Enter your password" }]}>
-              <Input.Password autoComplete="current-password" maxLength={256} />
-            </Form.Item>
-            <Button type="primary" htmlType="submit" block loading={pending} className={styles.submit}>
-              Sign in
-            </Button>
-          </Form>
+              <Form.Item
+                label="Username"
+                name="username"
+                normalize={(v: string) => v.replace(/\s/g, "")}
+                rules={[{ required: true, whitespace: true, message: "Enter your username" }]}
+              >
+                <Input autoComplete="username" autoFocus={!discord} maxLength={256} spellCheck={false} />
+              </Form.Item>
+              <Form.Item label="Password" name="password" rules={[{ required: true, message: "Enter your password" }]}>
+                <Input.Password autoComplete="current-password" maxLength={256} />
+              </Form.Item>
+              <Button type={discord ? "default" : "primary"} htmlType="submit" block loading={pending} className={styles.submit}>
+                Sign in
+              </Button>
+            </Form>
+          )}
 
-          <p className={styles.footnote}>Stays signed in on this device until you&apos;ve been away for 7 days, 30 days at most.</p>
+          {!locked && (
+            <p className={styles.footnote}>Stays signed in on this device until you&apos;ve been away for 7 days, 30 days at most.</p>
+          )}
         </div>
       </section>
     </main>

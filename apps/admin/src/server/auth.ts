@@ -4,8 +4,9 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { clearLoginAttempts, endAdminSession, takeLoginAttempt } from "@zt/core";
 import { getDb } from "@zt/db";
+import { OAUTH_MAX_AGE_S, authorizeUrl, newOAuthAttempt, redirectUri } from "./discordOAuth";
 import { currentAdmin } from "./guard";
-import { COOKIE_OPTIONS, SESSION_COOKIE, checkCredentials, credentialVersion, readAuthConfig, safeNextPath } from "./session";
+import { COOKIE_OPTIONS, OAUTH_COOKIE, SESSION_COOKIE, checkCredentials, credentialVersion, readAuthConfig, safeNextPath } from "./session";
 import { startSession } from "./startSession";
 
 export interface LoginState {
@@ -55,6 +56,15 @@ export async function loginAction(_prev: LoginState, form: FormData): Promise<Lo
     return { error: "Can't sign you in right now. Try again in a minute." };
   }
   redirect(safeNextPath(form.get("next")));
+}
+
+/** "Log in with Discord": remembers this attempt in a cookie and goes to Discord. It comes back to /api/auth/discord/callback. */
+export async function discordLoginAction(form: FormData): Promise<void> {
+  const cfg = readAuthConfig().discord;
+  if (!cfg) redirect("/login");
+  const attempt = newOAuthAttempt(form.get("next"));
+  (await cookies()).set(OAUTH_COOKIE, JSON.stringify(attempt), { ...COOKIE_OPTIONS, maxAge: OAUTH_MAX_AGE_S });
+  redirect(authorizeUrl(cfg, attempt, redirectUri(await headers())));
 }
 
 export async function logoutAction(): Promise<void> {
