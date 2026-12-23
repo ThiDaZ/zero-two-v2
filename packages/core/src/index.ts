@@ -1,5 +1,6 @@
 export * from "./relationship";
 export * from "./memory";
+export * from "./memories-view";
 export * from "./people";
 export * from "./lore";
 export * from "./lore-db";
@@ -7,6 +8,7 @@ export * from "./usage";
 export * from "./reply-rules";
 export * from "./guilds";
 export * from "./lease";
+export * from "./primary";
 export * from "./health";
 export * from "./announcements";
 export * from "./announcements-db";

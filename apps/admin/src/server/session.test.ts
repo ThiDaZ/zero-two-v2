@@ -56,7 +56,7 @@ describe("session token", () => {
   it("is invalidated by changing the password or username", () => {
     const t = createSessionToken(cfg, now);
     expect(verifySessionToken({ ...cfg, password: "new-password" }, t, now)).toBe(false);
-    expect(verifySessionToken({ ...cfg, user: "thidas" }, t, now)).toBe(false);
+    expect(verifySessionToken({ ...cfg, user: "daniel" }, t, now)).toBe(false);
   });
 });
 
