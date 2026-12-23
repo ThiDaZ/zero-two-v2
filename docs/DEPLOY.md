@@ -67,7 +67,7 @@ Later changes: service → **Environment** (it redeploys). On every deploy Rende
    | `ADMIN_USER` | your admin username |
    | `ADMIN_PASSWORD` | a **new, long** password: the admin is on the public internet now |
    | `ADMIN_SESSION_SECRET` | a new random value: `openssl rand -base64 48` |
-   | `DISCORD_CLIENT_ID` | for the *Add to server* button |
+   | `DISCORD_CLIENT_ID` | for the *Add to server* button and Discord login |
    | `DATABASE_POOL_MAX` | `3` |
    | `ENABLE_EXPERIMENTAL_COREPACK` | `1` (uses the repo's pnpm 12.29 instead of guessing from the lockfile) |
    | `ADMIN_TIMEZONE` | optional, defaults to `Asia/Colombo` |
@@ -75,9 +75,18 @@ Later changes: service → **Environment** (it redeploys). On every deploy Rende
 4. **Deploy.** Then Settings → **Build and Deployment** → Node.js **24.x**, and Settings → **Git** → Production Branch **`main`**.
 5. Open `https://<project>.vercel.app` and log in. Servers should list her servers; Usage should say **Live**.
 
+### Switch the admin to Discord login
+
+The password keeps working until all of this is set, so you can't lock yourself out.
+
+1. Discord Developer Portal → your application → **OAuth2** → Redirects → add `https://<project>.vercel.app/api/auth/discord/callback` → Save.
+2. On the same page, **Client Secret** → Reset Secret → copy it.
+3. Vercel → Settings → Environment Variables (**Production** only): `DISCORD_CLIENT_SECRET`, `ADMIN_OWNER_DISCORD_ID` (your Discord user ID), and `ADMIN_PASSWORD_LOGIN` = `on` as a safety net. Redeploy.
+4. Log out, then **Log in with Discord**. Once that works, delete `ADMIN_PASSWORD_LOGIN` and redeploy: the password is off now. Set it to `on` again if Discord login ever breaks.
+
 Notes:
 - Vercel functions run in `sin1`, next to Neon. On Hobby they stop after 300s, so the live Usage stream reconnects every ~5 minutes on purpose; the page stays "Live".
-- A new session secret signs everyone out (just you).
+- A new session secret ends password sessions. To end others, use **Devices → Log out everywhere else**.
 
 ## Updating
 
@@ -91,6 +100,8 @@ Notes:
 | She goes offline for a while | UptimeRobot monitor paused, or the wrong URL? It must hit `/health` on the Render URL every 5 min. Check the free hours in Render → Billing. |
 | Render deploy fails with "no open ports" | The service isn't getting `PORT`. It must be a **web** service (not a worker) on this setup. |
 | She replies twice | Two different apps/tokens can't cause this; two processes with the *same* token can't both connect. Check nothing old (e.g. an earlier host) still runs v1 code without the lease. |
-| Admin shows "The admin is locked" | `ADMIN_PASSWORD` / `ADMIN_SESSION_SECRET` missing in Vercel (Production). |
+| Admin shows "Admin is locked" | Neither login is set up in Vercel (Production): add the Discord login or password variables. |
+| Discord says "Invalid OAuth2 redirect_uri" | The redirect in the Developer Portal must match the address you opened exactly, including `https`. |
+| "This Discord account doesn't have access" | `ADMIN_OWNER_DISCORD_ID` isn't the ID of the account you used. |
 | Admin pages error | `DATABASE_URL` in Vercel; Vercel → Logs. |
 | Vercel build picks the wrong pnpm | `ENABLE_EXPERIMENTAL_COREPACK=1` set, then redeploy. |

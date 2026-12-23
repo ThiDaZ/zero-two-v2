@@ -12,6 +12,6 @@ In scope, for example:
 - prompt-injection tricks that change stored data (memories, relationship score)
 
 ## If you run your own copy
-- Keep `DISCORD_TOKEN`, `GEMINI_API_KEY`, `DATABASE_URL` and `ADMIN_*` in your host's environment settings, never in the repo.
-- Use a long, unique `ADMIN_PASSWORD` and a random `ADMIN_SESSION_SECRET` (`openssl rand -base64 48`). Changing the secret signs everyone out.
+- Keep `DISCORD_TOKEN`, `GEMINI_API_KEY`, `DATABASE_URL`, `DISCORD_CLIENT_SECRET` and `ADMIN_*` in your host's environment settings, never in the repo.
+- Use a long, unique `ADMIN_PASSWORD` and a random `ADMIN_SESSION_SECRET` (`openssl rand -base64 48`). Changing the secret ends password sessions; use the admin's **Devices** page to log out other browsers. Leave `ADMIN_PASSWORD_LOGIN` empty once Discord login works.
 - If a token leaks: Discord Developer Portal → Bot → **Reset Token**; regenerate the Gemini key; reset the Neon role password.
