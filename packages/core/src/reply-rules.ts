@@ -110,6 +110,22 @@ export function shouldReply(s: ReplySettings, m: IncomingMessage): boolean {
   }
 }
 
+/**
+ * What a server's own admins may change with `/zerotwo settings`. Not the hourly limits
+ * or the cost cap: those protect the quota that all servers share.
+ */
+export const SERVER_ADMIN_FIELDS = [
+  "replyMode",
+  "chatChannelIds",
+  "ignoredChannelIds",
+  "respondToName",
+  "cooldownSeconds",
+  "reactionsEnabled",
+  "welcomeBacksEnabled",
+  "birthdaysEnabled",
+] as const satisfies readonly (keyof ReplySettings)[];
+export type ServerAdminPatch = Partial<Pick<ReplySettings, (typeof SERVER_ADMIN_FIELDS)[number]>>;
+
 /** Where she posts birthday wishes: the first chat channel. Null = she has none, so she says it in a reply. */
 export function birthdayChannel(s: Pick<ReplySettings, "replyMode" | "chatChannelIds">): string | null {
   return REPLY_MODE_INFO[s.replyMode].needsChannels ? (s.chatChannelIds[0] ?? null) : null;
