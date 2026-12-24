@@ -1,6 +1,7 @@
 import {
   and,
   asc,
+  birthdays,
   desc,
   eq,
   guildMembers,
@@ -217,13 +218,14 @@ export async function setAffection(db: Db, userId: string, score: number, reason
 }
 
 /**
- * Wipe chat history, facts, impressions, server membership and any "asked about"
+ * Wipe chat history, facts, impressions, birthdays, server membership and any "asked about"
  * logs by or about this person. Affection is kept unless resetAffection is true.
  */
 export async function forgetUser(db: Db, userId: string, opts: { resetAffection?: boolean } = {}): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.delete(messages).where(eq(messages.userId, userId));
     await tx.delete(memories).where(eq(memories.userId, userId));
+    await tx.delete(birthdays).where(eq(birthdays.userId, userId));
     await tx.delete(guildMembers).where(eq(guildMembers.userId, userId));
     await tx
       .delete(memberMentions)

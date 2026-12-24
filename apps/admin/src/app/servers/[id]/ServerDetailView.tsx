@@ -45,9 +45,10 @@ const settingsOf = (g: GuildDetail["guild"]): ReplySettings => ({
   memberHourlyLimit: g.memberHourlyLimit,
   serverHourlyLimit: g.serverHourlyLimit,
   serverHourlyBudgetUsd: g.serverHourlyBudgetUsd,
+  reactionsEnabled: g.reactionsEnabled,
+  welcomeBacksEnabled: g.welcomeBacksEnabled,
+  birthdaysEnabled: g.birthdaysEnabled,
 });
-
-
 
 const same = (a: ReplySettings, b: ReplySettings) => JSON.stringify(a) === JSON.stringify(b);
 

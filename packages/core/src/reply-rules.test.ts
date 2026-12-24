@@ -70,6 +70,9 @@ describe("validateGuildSettings", () => {
         memberHourlyLimit: null,
         serverHourlyLimit: null,
         serverHourlyBudgetUsd: null,
+        reactionsEnabled: true,
+        welcomeBacksEnabled: true,
+        birthdaysEnabled: false,
       },
     });
   });
