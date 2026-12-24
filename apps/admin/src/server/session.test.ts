@@ -1,23 +1,34 @@
 import { describe, expect, it } from "vitest";
-import {
-  SESSION_MAX_AGE_S,
-  checkCredentials,
-  createSessionToken,
-  readAdminConfig,
-  safeNextPath,
-  verifySessionToken,
-  type AdminConfig,
-} from "./session";
+import { checkCredentials, credentialVersion, readAuthConfig, safeNextPath, type PasswordConfig } from "./session";
 
-const cfg: AdminConfig = { user: "admin", password: "honey-and-bread", secret: "s".repeat(32) };
+const cfg: PasswordConfig = { user: "admin", password: "honey-and-bread", secret: "s".repeat(32) };
 
-describe("readAdminConfig", () => {
-  it("locks the admin without a password or with a short secret", () => {
-    expect(readAdminConfig({ ADMIN_SESSION_SECRET: "s".repeat(32) })).toBeNull();
-    expect(readAdminConfig({ ADMIN_PASSWORD: "x", ADMIN_SESSION_SECRET: "short" })).toBeNull();
+describe("readAuthConfig", () => {
+  const password = { ADMIN_PASSWORD: "x", ADMIN_SESSION_SECRET: "s".repeat(32) };
+  const discord = {
+    DISCORD_CLIENT_ID: "000000000000000001",
+    DISCORD_CLIENT_SECRET: "shh",
+    ADMIN_OWNER_DISCORD_ID: "000000000000000042",
+  };
+
+  it("password login stays on until Discord login is fully set up", () => {
+    expect(readAuthConfig(password)).toMatchObject({ discord: null, password: { user: "admin" } });
+    for (const missing of Object.keys(discord)) {
+      const cfg = readAuthConfig({ ...password, ...discord, [missing]: "" });
+      expect(cfg.discord, missing).toBeNull();
+      expect(cfg.password, missing).not.toBeNull();
+    }
   });
-  it("defaults the username to admin", () => {
-    expect(readAdminConfig({ ADMIN_PASSWORD: "x", ADMIN_SESSION_SECRET: "s".repeat(32) })?.user).toBe("admin");
+  it("with Discord login set up, the password works only when switched on", () => {
+    expect(readAuthConfig({ ...password, ...discord })).toMatchObject({ discord: { ownerId: "000000000000000042" }, password: null });
+    for (const off of ["", "off", "false"]) expect(readAuthConfig({ ...password, ...discord, ADMIN_PASSWORD_LOGIN: off }).password).toBeNull();
+    expect(readAuthConfig({ ...password, ...discord, ADMIN_PASSWORD_LOGIN: " On " }).password).not.toBeNull();
+  });
+  it("needs a password and a long secret, and real Discord IDs", () => {
+    expect(readAuthConfig({})).toEqual({ discord: null, password: null });
+    expect(readAuthConfig({ ADMIN_SESSION_SECRET: "s".repeat(32) }).password).toBeNull();
+    expect(readAuthConfig({ ADMIN_PASSWORD: "x", ADMIN_SESSION_SECRET: "short" }).password).toBeNull();
+    expect(readAuthConfig({ ...discord, ADMIN_OWNER_DISCORD_ID: "daniel" }).discord).toBeNull();
   });
 });
 
@@ -28,34 +39,12 @@ describe("credentials", () => {
     expect(checkCredentials(cfg, "Admin", "honey-and-bread")).toBe(false);
     expect(checkCredentials(cfg, "", "")).toBe(false);
   });
-});
-
-describe("session token", () => {
-  const now = Date.UTC(2026, 11, 17);
-
-  it("verifies a fresh token", () => {
-    expect(verifySessionToken(cfg, createSessionToken(cfg, now), now)).toBe(true);
-  });
-
-  it("expires after 7 days", () => {
-    const t = createSessionToken(cfg, now);
-    expect(verifySessionToken(cfg, t, now + (SESSION_MAX_AGE_S - 1) * 1000)).toBe(true);
-    expect(verifySessionToken(cfg, t, now + SESSION_MAX_AGE_S * 1000)).toBe(false);
-  });
-
-  it("rejects tampered payloads, wrong secrets and junk", () => {
-    const t = createSessionToken(cfg, now);
-    const [, sig] = t.split(".");
-    const forged = Buffer.from(JSON.stringify({ u: "admin", exp: 9_999_999_999, v: "x" })).toString("base64url");
-    expect(verifySessionToken(cfg, `${forged}.${sig}`, now)).toBe(false);
-    expect(verifySessionToken({ ...cfg, secret: "t".repeat(32) }, t, now)).toBe(false);
-    for (const junk of [undefined, "", "abc", "a.b.c", ".sig", `${t}x`]) expect(verifySessionToken(cfg, junk, now)).toBe(false);
-  });
-
-  it("is invalidated by changing the password or username", () => {
-    const t = createSessionToken(cfg, now);
-    expect(verifySessionToken({ ...cfg, password: "new-password" }, t, now)).toBe(false);
-    expect(verifySessionToken({ ...cfg, user: "daniel" }, t, now)).toBe(false);
+  it("the fingerprint changes with the username, password or secret", () => {
+    const v = credentialVersion(cfg);
+    expect(credentialVersion({ ...cfg })).toBe(v);
+    for (const change of [{ user: "daniel" }, { password: "new-password" }, { secret: "t".repeat(32) }]) {
+      expect(credentialVersion({ ...cfg, ...change })).not.toBe(v);
+    }
   });
 });
 

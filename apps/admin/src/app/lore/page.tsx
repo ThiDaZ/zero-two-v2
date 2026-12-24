@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import { listLore, type LoreRow } from "@zt/core";
 import { getDb } from "@zt/db";
-import { requireAdmin } from "@/server/guard";
+import { requireRole } from "@/server/guard";
 import { LoreView } from "./LoreView";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Lore" };
 
 export default async function LorePage() {
-  await requireAdmin(); // outside the try below, so the redirect isn't swallowed
+  await requireRole("owner"); // outside the try below, so the redirect isn't swallowed
   let rows: LoreRow[] = [];
   let error: string | null = null;
   try {

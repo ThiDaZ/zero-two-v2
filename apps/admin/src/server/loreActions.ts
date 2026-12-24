@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createLore, deleteLore, getLoreForPrompt, setLoreEnabled, updateLore, validateLoreInput } from "@zt/core";
 import { getDb } from "@zt/db";
-import { SESSION_EXPIRED, isAdmin } from "./guard";
+import { SESSION_EXPIRED, hasRole } from "./guard";
 
 export type LoreActionResult = { ok: true; id?: number } | { ok: false; error: string };
 
@@ -12,7 +12,7 @@ const validId = (id: unknown): id is number => Number.isInteger(id) && (id as nu
 
 /** Create (id = null) or update an entry. Input is validated again here, whatever the form did. */
 export async function saveLoreAction(id: number | null, raw: unknown): Promise<LoreActionResult> {
-  if (!(await isAdmin())) return fail(SESSION_EXPIRED);
+  if (!(await hasRole("owner"))) return fail(SESSION_EXPIRED);
   if (id !== null && !validId(id)) return fail("Invalid entry id");
   const v = validateLoreInput(raw);
   if (!v.ok) return fail(v.error);
@@ -22,7 +22,7 @@ export async function saveLoreAction(id: number | null, raw: unknown): Promise<L
 }
 
 export async function toggleLoreAction(id: number, enabled: boolean): Promise<LoreActionResult> {
-  if (!(await isAdmin())) return fail(SESSION_EXPIRED);
+  if (!(await hasRole("owner"))) return fail(SESSION_EXPIRED);
   if (!validId(id)) return fail("Invalid entry id");
   await setLoreEnabled(getDb(), id, enabled === true);
   revalidatePath("/lore");
@@ -30,7 +30,7 @@ export async function toggleLoreAction(id: number, enabled: boolean): Promise<Lo
 }
 
 export async function deleteLoreAction(id: number): Promise<LoreActionResult> {
-  if (!(await isAdmin())) return fail(SESSION_EXPIRED);
+  if (!(await hasRole("owner"))) return fail(SESSION_EXPIRED);
   if (!validId(id)) return fail("Invalid entry id");
   await deleteLore(getDb(), id);
   revalidatePath("/lore");
@@ -43,7 +43,7 @@ export type LoreTestResult =
 
 /** "Which lore would she get for this message?" Same code path as the bot. */
 export async function testLoreAction(message: string): Promise<LoreTestResult> {
-  if (!(await isAdmin())) return { ok: false, error: SESSION_EXPIRED };
+  if (!(await hasRole("owner"))) return { ok: false, error: SESSION_EXPIRED };
   const text = typeof message === "string" ? message.slice(0, 500) : "";
   if (!text.trim()) return { ok: false, error: "Type a message to test." };
   const r = await getLoreForPrompt(getDb(), { message: text }, { fresh: true }); // show current data, not the cache

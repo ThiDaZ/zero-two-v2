@@ -11,7 +11,8 @@
     "./announcements": "./src/announcements.ts",
     "./changelog": "./src/changelog.ts",
     "./quota": "./src/quota.ts",
-    "./budget": "./src/budget.ts"
+    "./budget": "./src/budget.ts",
+    "./admin-session": "./src/admin-session.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
