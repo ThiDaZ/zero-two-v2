@@ -12,6 +12,7 @@ import {
   COOLDOWN_MIN,
   REPLY_MODES,
   REPLY_MODE_INFO,
+  birthdayChannel,
   shouldReply,
   validateGuildSettings,
   type ReplySettings,
@@ -370,6 +371,42 @@ export function ServerDetailView({
                   {BUDGET_RANGE.min}–${BUDGET_RANGE.max}. DMs use the default member limit.
                 </p>
               </div>
+
+              <div className={styles.limits}>
+                <span className={styles.label}>
+                  Little touches
+                  <HelpTip
+                    label="Little touches"
+                    title="Small extras that make her feel more alive. They use no extra AI calls, never ping anyone, and follow the reply mode, ignored channels and limits above."
+                  />
+                </span>
+                <div className={styles.touches}>
+                  <Touch
+                    label="Emoji reactions"
+                    help="Sometimes reacts to a message she replies to."
+                    tip="At most one reaction per channel every 10 minutes, from a fixed list of friendly emoji. She needs the Add Reactions permission; without it she just replies."
+                    checked={form.reactionsEnabled}
+                    disabled={pending}
+                    onChange={(v) => set({ reactionsEnabled: v })}
+                  />
+                  <Touch
+                    label="Welcome-backs"
+                    help="A warm hello when someone close returns after 14+ days."
+                    tip="Only for members at Close or Darling, once per return, as part of her normal reply. She never messages first."
+                    checked={form.welcomeBacksEnabled}
+                    disabled={pending}
+                    onChange={(v) => set({ welcomeBacksEnabled: v })}
+                  />
+                  <Touch
+                    label="Birthday wishes"
+                    help={birthdayHelp(form, guild.channels)}
+                    tip="Members share a day and month with /birthday, for this server only. Wishes go out once a year, from 9:00 in the bot's time zone. Turning this off keeps saved birthdays but stops the wishes."
+                    checked={form.birthdaysEnabled}
+                    disabled={pending}
+                    onChange={(v) => set({ birthdaysEnabled: v })}
+                  />
+                </div>
+              </div>
             </div>
           </Section>
         </div>
@@ -421,6 +458,29 @@ export function ServerDetailView({
         </div>
       </div>
     </>
+  );
+}
+
+/** Says where wishes go with the current (unsaved) reply mode and chat channels. */
+function birthdayHelp(s: ReplySettings, channels: GuildDetail["guild"]["channels"]): string {
+  if (s.replyMode === "off") return "Not used while the reply mode is Off.";
+  const id = birthdayChannel(s);
+  if (!id) return "No chat channel in use, so she says it when they next talk to her that day.";
+  return `Posted in #${channels.find((c) => c.id === id)?.name ?? "deleted-channel"}, the first chat channel.`;
+}
+
+function Touch(p: { label: string; help: string; tip: string; checked: boolean; disabled: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className={styles.switchRow}>
+      <Switch checked={p.checked} onChange={p.onChange} disabled={p.disabled} size="small" />
+      <span>
+        <span className={styles.label}>
+          {p.label}
+          <HelpTip label={p.label} title={p.tip} />
+        </span>
+        <span className={styles.help}>{p.help}</span>
+      </span>
+    </label>
   );
 }
 
