@@ -7,6 +7,14 @@ How to write a release:
 - Body: short and friendly, written for Discord members (not for developers). Discord formatting works. Max 1600 characters.
 - Anything inside `<!-- … -->` stays here and is never posted.
 
+## 0.6.0 - Little things
+- Sometimes I'll react to your message with an emoji. Only when I feel like it, so earn it~
+- If we're close and you disappear for a couple of weeks, I'll notice when you come back.
+- Tell me your birthday with `/birthday set` and I'll wish you a happy one in this server. Day and month only, I don't need to know how old you are.
+- Your server has to switch birthdays on first. Changed your mind? `/birthday remove`.
+
+<!-- Dev notes: little touches (#39). `react` field offered only when allowed (switch, permission, 10 min per channel); welcome-back at 14+ days for Close/Darling; birthdays table per server (migration 0017), claimed before posting, primary bot only. No extra model calls. Invite link also asks for Add Reactions. -->
+
 ## 0.5.0 - See what I remember about you
 - Use `/memories` to see what I've kept about you: things you told me, and how I feel about you. Yes, the honest version.
 - Don't like one? Pick it and I'll forget just that. I'll ask first, in case you change your mind.
