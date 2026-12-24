@@ -21,6 +21,7 @@ import { DM_COOLDOWN_MS } from "../env";
 import { budgetFor, isFreeModel } from "../budget";
 import { imageSources, loadImages, withLateEmbeds } from "../images";
 import { quotaGate } from "../quota";
+import { finishTouches, touchesFor } from "../touches";
 
 const lastReplyAt = new Map<string, number>();
 const inFlight = new Set<string>();
@@ -142,7 +143,7 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
 
       // Other members of THIS server the message talks about (@mentions or names),
       // anyone who asked about the speaker while they were away, and matching lore.
-      const [others, awayNews, lore, media] = await Promise.all([
+      const [others, awayNews, lore, media, touches] = await Promise.all([
         getMentionedPeople(db, {
           guildId: message.guildId,
           askerId: userId,
@@ -156,6 +157,7 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
         withLateEmbeds(client, message, text).then((m) =>
           loadImages(client, m, ownImages.urls.length || ownImages.skipped ? ownImages : pickImages(imageSources(m)), !!text),
         ),
+        touchesFor(message, decision.settings, context.user),
       ]);
 
       const result = await generateReply({
@@ -169,6 +171,7 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
         lore,
         images: media.images,
         skippedImages: media.skipped,
+        touches,
         generate: {
           meta: { guildId: message.guildId, userId },
           allowModel: budget.freeOnly ? isFreeModel : undefined,
@@ -183,6 +186,7 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
 
       await sendReply(message, result.reply + stageNote);
       lastReplyAt.set(userId, Date.now());
+      void finishTouches(message, touches, result.react);
 
       await recordExchange(db, {
         userId,
