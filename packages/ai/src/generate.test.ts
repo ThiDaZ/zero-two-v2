@@ -62,3 +62,22 @@ describe("generateReply images", () => {
     expect(p.prompts[1]).not.toContain("ATTACHED IMAGES");
   });
 });
+
+describe("generateReply touches", () => {
+  const raw = '{"reply":"hi","react":"🍯"}';
+  const run = async (message: string, touches?: Parameters<typeof generateReply>[0]["touches"]) => {
+    const p = fixed(raw);
+    const r = await generateReply({ provider: p, context: ctx, speakerName: "A", message, inServer: true, touches });
+    return { react: r.react, prompt: p.prompts[0]! };
+  };
+  it("keeps a reaction only when she was offered one", async () => {
+    expect((await run("hi", { canReact: true })).react).toBe("🍯");
+    expect((await run("hi")).react).toBeNull();
+  });
+  it("drops every touch when someone is in distress", async () => {
+    const r = await run("i want to die", { canReact: true, daysAway: 30, birthday: true });
+    expect(r.react).toBeNull();
+    expect(r.prompt).not.toContain("RIGHT NOW");
+    expect(r.prompt).not.toContain('"react"');
+  });
+});
