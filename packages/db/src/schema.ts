@@ -373,3 +373,48 @@ export const loginAttempts = pgTable("login_attempts", {
   /** End of the window; the row is stale afterwards and gets deleted. */
   resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
 });
+
+/** "owner" does everything. Later roles (e.g. a server manager) get added here. */
+export const adminRole = pgEnum("admin_role", ["owner"]);
+
+/** People who signed in to the admin with Discord. Accounts without access are never stored. */
+export const adminUsers = pgTable("admin_users", {
+  id: serial("id").primaryKey(),
+  discordId: text("discord_id").notNull().unique(),
+  name: text("name").notNull(),
+  role: adminRole("role").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastLoginAt: timestamp("last_login_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Set = can't sign in, and open sessions stop working. */
+  disabledAt: timestamp("disabled_at", { withTimezone: true }),
+});
+
+export type AdminUser = typeof adminUsers.$inferSelect;
+
+export const adminLoginMethod = pgEnum("admin_login_method", ["discord", "password"]);
+
+/** One row per signed-in browser. Logging out deletes the row. */
+export const adminSessions = pgTable(
+  "admin_sessions",
+  {
+    id: serial("id").primaryKey(),
+    /** SHA-256 of the cookie's token, so a leaked table can't be used to sign in. */
+    tokenHash: text("token_hash").notNull().unique(),
+    method: adminLoginMethod("method").notNull(),
+    /** Null for password sessions: that login is always the owner. */
+    adminUserId: integer("admin_user_id").references(() => adminUsers.id, { onDelete: "cascade" }),
+    /** Password sessions: fingerprint of the login used, so changing the password ends them. */
+    credentialVersion: text("credential_version"),
+    /** e.g. "Firefox on Linux". */
+    device: text("device").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    check(
+      "admin_sessions_method_check",
+      sql`(${t.method} = 'discord' and ${t.adminUserId} is not null) or (${t.method} = 'password' and ${t.adminUserId} is null and ${t.credentialVersion} is not null)`,
+    ),
+  ],
+);

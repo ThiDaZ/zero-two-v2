@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import { announcementReach, getReleaseNotesMode, listAnnouncements, type AnnouncementListRow, type ReleaseNotesMode } from "@zt/core";
 import { getDb } from "@zt/db";
-import { requireAdmin } from "@/server/guard";
+import { requireRole } from "@/server/guard";
 import { AnnouncementsView } from "./AnnouncementsView";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Announcements" };
 
 export default async function AnnouncementsPage() {
-  await requireAdmin(); // outside the try below, so the redirect isn't swallowed
+  await requireRole("owner"); // outside the try below, so the redirect isn't swallowed
   let rows: AnnouncementListRow[] = [];
   let reach = { withChannel: 0, withoutChannel: 0 };
   let releaseMode: ReleaseNotesMode = "draft";

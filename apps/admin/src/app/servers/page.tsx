@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getDmsEnabled, listGuilds, type GuildListRow } from "@zt/core";
 import { getDb } from "@zt/db";
-import { requireAdmin } from "@/server/guard";
+import { requireRole } from "@/server/guard";
 import { BOT_PERMISSION_LABELS, inviteUrl, readClientId } from "@/server/invite";
 import { ServersView } from "./ServersView";
 
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Servers" };
 
 export default async function ServersPage() {
-  await requireAdmin(); // outside the try below, so the redirect isn't swallowed
+  await requireRole("owner"); // outside the try below, so the redirect isn't swallowed
   let rows: GuildListRow[] = [];
   let dmsEnabled = true;
   let error: string | null = null;

@@ -30,8 +30,8 @@ packages/
    - `DISCORD_TOKEN`, plus `DISCORD_CLIENT_ID` (only for the admin's *Add to server* button). In the Discord Developer Portal → Bot, enable the **Message Content Intent**.
    - `GEMINI_API_KEY` from https://aistudio.google.com/apikey
    - `DATABASE_URL`: Neon → your project → Connect → connection string
-   - `ADMIN_USER` / `ADMIN_PASSWORD`: your admin login
-   - `ADMIN_SESSION_SECRET`: 32+ random characters (`openssl rand -base64 32`) used to sign the login cookie. The admin shows "locked" until both the password and this are set. After 5 wrong tries from one IP within 15 minutes, login is blocked until the 15 minutes are over. The count is in the database (`login_attempts`), so it holds across Vercel instances and restarts.
+   - **Admin login with Discord:** `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` and `ADMIN_OWNER_DISCORD_ID` (your own Discord user ID; only that account gets in). In the Developer Portal → OAuth2, add the redirect `http://localhost:3100/api/auth/discord/callback`.
+   - **Emergency password:** `ADMIN_USER`, `ADMIN_PASSWORD` and `ADMIN_SESSION_SECRET` (32+ random characters, `openssl rand -base64 32`). Works while Discord login isn't set up, or with `ADMIN_PASSWORD_LOGIN=on`. After 5 wrong tries from one IP within 15 minutes, it's blocked until the 15 minutes are over.
 3. **Database:** `pnpm db:migrate`, then `pnpm lore:seed` to load her Darling in the FranXX lore
 4. **Slash commands:** nothing to do. The bot registers `/relationship`, `/memories` and `/forget` for every server each time it starts (and removes old server-only copies). To try a command change instantly in one test server: `pnpm commands:deploy --guild <serverId>`; `--clear-guild <serverId>` removes it again.
 5. **Run:** `pnpm dev` starts the bot and the admin (http://localhost:3100). Use `pnpm dev:bot` or `pnpm dev:admin` for just one.
@@ -54,6 +54,7 @@ Invite the bot with the **Add to server** button on the admin's Servers page.
 - **"While you were away".** When someone asks her about a member, it's logged for that server. The next time that member chats (if she's at least Friendly with them), she brings it up in character, with how she feels about whoever asked. Each item is told once, and the admin shows it under "Talked about".
 - **Lore (lorebook).** Her Darling in the FranXX knowledge is in the `lore_entries` table, written from her point of view. A short always-on entry describes her world; other entries have trigger words (`ichigo`, `015`, `strelizia`…) and are added to the prompt only when the message or the last few turns mention them (up to 4 per reply). Entries marked **spoiler** (her origin, VIRM, the ending) are never brought up unprompted, only when someone clearly asks. Edit everything in the admin's **Lore** page; its "Try a message" box shows which entries a message would trigger. The bot picks up edits within a minute.
   - *Step 2 (RAG, later):* the table already has a pgvector `embedding` column. Fill it with embeddings and make `getLoreForPrompt` hybrid (keyword + nearest match) once there are 100+ entries or questions that don't name anything.
+- **Admin sessions** live in the database (`admin_sessions`, only a hash of the cookie's token). They end after 7 days without a visit, and after 30 days at the latest. The admin's **Devices** page lists signed-in browsers and can log out one, or everywhere else. Changing `ADMIN_OWNER_DISCORD_ID` ends Discord sessions; changing the password login (or switching it off) ends password sessions. Every page and server action checks the session and role itself (`apps/admin/src/server/guard.ts`); `proxy.ts` only redirects visitors without a cookie.
 - **Usage panel.** Every model request is logged to `ai_calls` (model, tokens, time, error code; never message text). The admin's **Usage** page shows replies per day, how often the fallback model had to answer, errors, and an estimated cost at paid-tier prices (`MODEL_PRICES` in `packages/core/src/usage.ts`; on the free tier the real cost is $0). Days are counted in `ADMIN_TIMEZONE` (default `Asia/Colombo`). Rows older than 180 days are deleted automatically. The page is **live**: it listens to `/api/usage/stream` (Server-Sent Events), which checks for new calls every 3s and pushes an update only when something changed. The stream pauses while the tab is hidden and re-checks the session every 30 minutes. The **Error log** is a console of failed attempts: timestamp, level (WARN if a fallback rescued the reply, ERROR if she couldn't reply), code, model, duration and the provider's message (API keys stripped, never message text). Filter by code or "Gave up", click a line for details, or copy the visible lines.
 
 | Score | Stage |
@@ -98,7 +99,7 @@ Fork it, follow **Setup** above with your own Discord application, Gemini key an
 See [CONTRIBUTING.md](CONTRIBUTING.md) for details, and [SECURITY.md](SECURITY.md) to report a vulnerability privately.
 
 ## Later (not in MVP)
-- Discord OAuth login for the admin (alongside the password login)
+- Admin access for server owners and moderators (their own server only)
 - Persona editing from the admin
 - RAG Step 2: hybrid keyword + `pgvector` search for lore, then for per-user memories once they outgrow the 30-fact cap
 - Fine-tuned Gemma (LoRA) served from an HF Inference Endpoint or Ollama: add a provider in `packages/ai/src/providers/`

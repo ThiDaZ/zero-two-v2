@@ -1,6 +1,6 @@
 import { getUsageCursor, getUsageSnapshot, localDate } from "@zt/core";
 import { getDb } from "@zt/db";
-import { isAdmin } from "@/server/guard";
+import { hasRole } from "@/server/guard";
 import { SSE_HEADERS, createUsageStream } from "@/server/usageStream";
 import { USAGE_TIME_ZONE } from "@/server/usageConfig";
 
@@ -17,7 +17,7 @@ const STREAM_MAX_MS = process.env.VERCEL ? (maxDuration - 15) * 1000 : 30 * 60_0
 
 /** Live Usage page: an SSE stream of snapshots, pushed when ai_calls changes. */
 export async function GET(request: Request) {
-  if (!(await isAdmin())) return new Response("Authentication required", { status: 401 });
+  if (!(await hasRole("owner"))) return new Response("Authentication required", { status: 401 });
 
   const db = getDb();
   const stream = createUsageStream({

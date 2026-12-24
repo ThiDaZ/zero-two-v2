@@ -144,6 +144,24 @@
   scale: 0.96;
 }
 
+/* "or with the emergency password", with a line on each side */
+.or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 24px 0 18px;
+  color: var(--zt-muted);
+  font-size: 13px;
+}
+
+.or::before,
+.or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--zt-border);
+}
+
 .footnote {
   margin: 20px 0 0;
   color: var(--zt-muted);

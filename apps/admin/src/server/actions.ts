@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { AFFECTION_MAX, AFFECTION_MIN, deleteMemories, forgetUser, setAffection } from "@zt/core";
 import { getDb } from "@zt/db";
-import { SESSION_EXPIRED, isAdmin } from "./guard";
+import { SESSION_EXPIRED, hasRole } from "./guard";
 
 export type ActionResult = { ok: true } | { ok: false, error: string };
 
@@ -19,7 +19,7 @@ function refresh(userId: string) {
 }
 
 export async function setAffectionAction(userId: string, score: number): Promise<ActionResult> {
-  if (!(await isAdmin())) return fail(SESSION_EXPIRED);
+  if (!(await hasRole("owner"))) return fail(SESSION_EXPIRED);
   if (!SNOWFLAKE.test(userId)) return fail("Invalid user id");
   if (!Number.isInteger(score) || score < AFFECTION_MIN || score > AFFECTION_MAX) {
     return fail(`Score must be a whole number from ${AFFECTION_MIN} to ${AFFECTION_MAX}`);
@@ -30,7 +30,7 @@ export async function setAffectionAction(userId: string, score: number): Promise
 }
 
 export async function forgetUserAction(userId: string, resetAffection: boolean): Promise<ActionResult> {
-  if (!(await isAdmin())) return fail(SESSION_EXPIRED);
+  if (!(await hasRole("owner"))) return fail(SESSION_EXPIRED);
   if (!SNOWFLAKE.test(userId)) return fail("Invalid user id");
   await forgetUser(getDb(), userId, { resetAffection: resetAffection === true });
   refresh(userId);
@@ -38,7 +38,7 @@ export async function forgetUserAction(userId: string, resetAffection: boolean):
 }
 
 export async function deleteFactAction(userId: string, factId: number): Promise<ActionResult> {
-  if (!(await isAdmin())) return fail(SESSION_EXPIRED);
+  if (!(await hasRole("owner"))) return fail(SESSION_EXPIRED);
   if (!SNOWFLAKE.test(userId)) return fail("Invalid user id");
   if (!Number.isInteger(factId) || factId <= 0) return fail("Invalid fact id");
   await deleteMemories(getDb(), userId, [factId]);

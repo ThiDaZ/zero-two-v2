@@ -1,21 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE, readAdminConfig, verifySessionToken } from "@/server/session";
+import { looksLikeSessionToken } from "@zt/core/admin-session";
+import { SESSION_COOKIE } from "@/server/session";
 
 /**
- * Optimistic auth check on every request (cookie only, no DB): signed-out
- * visitors go to /login. Pages and server actions check again (server/guard.ts).
- * With ADMIN_PASSWORD / ADMIN_SESSION_SECRET unset, only the login page (showing
- * a "locked" notice) is reachable.
+ * Optimistic check on every request: no session cookie, off to /login. It doesn't look
+ * the session up; pages and server actions do (server/guard.ts), so a made-up cookie
+ * only gets as far as their redirect.
  */
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  const cfg = readAdminConfig();
-  const signedIn = !!cfg && verifySessionToken(cfg, request.cookies.get(SESSION_COOKIE)?.value);
-
-  if (pathname === "/login") {
-    return signedIn ? NextResponse.redirect(new URL("/", request.url)) : NextResponse.next();
-  }
-  if (signedIn) return NextResponse.next();
+  // Signing in happens without a session: the page, and Discord sending you back.
+  if (pathname === "/login" || pathname === "/api/auth/discord/callback") return NextResponse.next();
+  if (looksLikeSessionToken(request.cookies.get(SESSION_COOKIE)?.value)) return NextResponse.next();
 
   // APIs (e.g. the usage SSE stream) get a plain 401: a redirect to the HTML login
   // page would just look like a broken stream to EventSource/fetch.
