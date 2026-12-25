@@ -6,6 +6,7 @@ import { useMemo, useState, useTransition } from "react";
 import type { LoreRow } from "@zt/core";
 import { LORE_KINDS, LORE_LIMITS, normalizeKeywords, validateLoreInput, type LoreInput, type LoreKind } from "@zt/core/lore";
 import { PageHeader, Section } from "@/components/Page";
+import { HelpTip } from "@/components/HelpTip";
 import { Time } from "@/components/Time";
 import { deleteLoreAction, saveLoreAction, testLoreAction, toggleLoreAction, type LoreTestResult } from "@/server/loreActions";
 import styles from "./LoreView.module.css";
@@ -193,7 +194,18 @@ function TestBox() {
   const test = () => startTransition(async () => setResult(await testLoreAction(text)));
 
   return (
-    <Section title="Try a message" extra="See which entries she'd get">
+    <Section
+      title={
+        <>
+          Try a message
+          <HelpTip
+            label="Try a message"
+            title="Uses the same search as the bot: trigger words first, then up to 2 entries that match the meaning. Spoilers only come up through their trigger words. New and edited entries can be found by meaning a few minutes after saving, while the bot is running."
+          />
+        </>
+      }
+      extra="See which entries she'd get"
+    >
       <div className={styles.testRow}>
         <Input
           placeholder="e.g. what do you think of ichigo?"
@@ -217,12 +229,20 @@ function TestBox() {
                   {i > 0 && ", "}
                   <strong>{m.title}</strong>
                   {m.spoiler && <span className={styles.flagSpoiler}>Spoiler</span>}
+                  {m.byMeaning && <span className={styles.muted}> (by meaning)</span>}
                 </span>
               ))}
             </>
           ) : (
             "No entries match; she only gets the always-on core."
           )}
+        </p>
+      )}
+      {result?.ok && result.meaning !== "on" && (
+        <p className={styles.testNote}>
+          {result.meaning === "no-key"
+            ? "Trigger words only: set GEMINI_API_KEY for the admin to test meaning search here. The bot uses its own key."
+            : "Meaning search didn't answer just now, so this shows trigger words only. Try again in a minute."}
         </p>
       )}
     </Section>
@@ -315,7 +335,7 @@ function LoreDrawer({
         <Form.Item
           label="Trigger words"
           name="keywords"
-          extra={alwaysOn ? "Not needed: always-on entries go in every prompt." : "Whole words or phrases, lowercase. Press Enter or comma after each."}
+          extra={alwaysOn ? "Not needed: always-on entries go in every prompt." : "Whole words or phrases, lowercase. Press Enter or comma after each. She can also find entries by meaning, except spoilers."}
           normalize={(v: unknown) => normalizeKeywords(v)}
           rules={[
             {

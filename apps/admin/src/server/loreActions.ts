@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { createLoreEmbedderFromEnv } from "@zt/ai";
 import { createLore, deleteLore, getLoreForPrompt, setLoreEnabled, updateLore, validateLoreInput } from "@zt/core";
 import { getDb } from "@zt/db";
 import { SESSION_EXPIRED, hasRole } from "./guard";
@@ -38,14 +39,39 @@ export async function deleteLoreAction(id: number): Promise<LoreActionResult> {
 }
 
 export type LoreTestResult =
-  | { ok: true; core: string[]; matched: { title: string; spoiler: boolean }[] }
+  | { ok: true; core: string[]; matched: { title: string; spoiler: boolean; byMeaning: boolean }[]; meaning: "on" | "no-key" | "failed" }
   | { ok: false; error: string };
+
+// One per process, so its pause after a rate limit is remembered.
+let embedder: ReturnType<typeof createLoreEmbedderFromEnv> | undefined;
 
 /** "Which lore would she get for this message?" Same code path as the bot. */
 export async function testLoreAction(message: string): Promise<LoreTestResult> {
   if (!(await hasRole("owner"))) return { ok: false, error: SESSION_EXPIRED };
   const text = typeof message === "string" ? message.slice(0, 500) : "";
   if (!text.trim()) return { ok: false, error: "Type a message to test." };
-  const r = await getLoreForPrompt(getDb(), { message: text }, { fresh: true }); // show current data, not the cache
-  return { ok: true, core: r.core.map((c) => c.title), matched: r.matched.map((m) => ({ title: m.title, spoiler: m.spoiler })) };
+  embedder ??= createLoreEmbedderFromEnv();
+  const search = embedder;
+  let failed = false;
+  const r = await getLoreForPrompt(
+    getDb(),
+    { message: text },
+    {
+      fresh: true, // show current data, not the cache
+      embedder: search && {
+        document: search.document,
+        query: async (q) => {
+          const vector = await search.query(q);
+          failed = !vector;
+          return vector;
+        },
+      },
+    },
+  );
+  return {
+    ok: true,
+    core: r.core.map((c) => c.title),
+    matched: r.matched.map((m) => ({ title: m.title, spoiler: m.spoiler, byMeaning: m.via === "meaning" })),
+    meaning: !search ? "no-key" : failed ? "failed" : "on",
+  };
 }
