@@ -123,14 +123,14 @@ export const memberMentions = pgTable(
 
 export type MemberMention = typeof memberMentions.$inferSelect;
 
-/** Embedding size reserved for Step 2 (RAG), e.g. gemini-embedding-001 with outputDimensionality 768. */
+/** Size of the lore vectors; must match the embedder in packages/ai/src/providers/embedder.ts. */
 export const LORE_EMBEDDING_DIMENSIONS = 768;
 
 export const loreKind = pgEnum("lore_kind", ["character", "place", "term", "event", "self"]);
 
 /**
  * Darling in the FranXX lore, written from Zero Two's point of view.
- * Step 1: picked by keyword triggers. Step 2: `embedding` filled for hybrid search.
+ * Picked by keyword triggers first, then by meaning (`embedding`, filled by the bot).
  */
 export const loreEntries = pgTable(
   "lore_entries",
