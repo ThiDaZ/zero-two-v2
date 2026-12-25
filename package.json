@@ -20,6 +20,8 @@
     "db:studio": "pnpm --filter @zt/db db:studio",
     "commands:deploy": "pnpm --filter @zt/bot commands:deploy",
     "lore:seed": "pnpm --filter @zt/bot lore:seed",
+    "lore:index": "pnpm --filter @zt/bot lore:index",
+    "lore:eval": "pnpm --filter @zt/bot lore:eval",
     "redteam": "pnpm --filter @zt/bot redteam --"
   },
   "devDependencies": {

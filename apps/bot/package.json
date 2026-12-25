@@ -9,6 +9,8 @@
     "typecheck": "tsc --noEmit",
     "commands:deploy": "tsx src/deploy-commands.ts",
     "lore:seed": "tsx src/seed-lore.ts",
+    "lore:index": "tsx src/index-lore.ts",
+    "lore:eval": "tsx src/lore-eval/run.ts",
     "redteam": "tsx src/redteam/run.ts"
   },
   "dependencies": {
