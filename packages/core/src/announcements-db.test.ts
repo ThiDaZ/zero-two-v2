@@ -108,7 +108,7 @@ describe("announcements DB", () => {
   it("back online: only after a restart, only for a new version on Render, within 7 days, once", async () => {
     const m = await createAnnouncement(db, input({ kind: "maintenance", backOnline: true, backMessage: "back!" }), t(0));
     await db.update(announcements).set({ status: "sent", sentAt: t(5), sentByCommit: "v1" }).where(eq(announcements.id, m));
-    const due = async (o: { commit: string | null; startedAt: Date; now?: Date }) => (await dueBackOnline(db, o)).map((a) => a.id);
+    const due = async (o: { commit: string | null; startedAt: Date; now?: Date }) => (await dueBackOnline(db, { now: t(30), ...o })).map((a) => a.id);
 
     expect(await due({ commit: "v1", startedAt: t(1) })).toEqual([]); // the process that sent it (started earlier)
     expect(await due({ commit: "v1", startedAt: t(10) })).toEqual([]); // Render restarted the same version
