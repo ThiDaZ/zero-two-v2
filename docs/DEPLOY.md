@@ -73,6 +73,7 @@ Later changes: service → **Environment** (it redeploys). On every deploy Rende
    | `ADMIN_TIMEZONE` | optional, defaults to `Asia/Colombo` |
 
 4. **Deploy.** Then Settings → **Build and Deployment** → Node.js **24.x**, and Settings → **Git** → Production Branch **`main`**.
+   Optional: `GEMINI_API_KEY`, only so the Lore page's *Try a message* box can test meaning search. The bot uses its own.
 5. Open `https://<project>.vercel.app` and log in. Servers should list her servers; Usage should say **Live**.
 
 ### Switch the admin to Discord login
