@@ -1,7 +1,8 @@
 import { listEnv, optionalEnv, requireEnv } from "@zt/config";
-import { stageFor, type AwayNews, type ChatContext, type LoreContext, type PeopleContext } from "@zt/core";
+import { stageFor, type AwayNews, type ChatContext, type LoreContext, type LoreEmbedder, type PeopleContext } from "@zt/core";
 import { buildPrompt, safetyFor, type Touches } from "./prompt";
 import { parseModelOutput, type ParsedReply } from "./parse";
+import { createLoreEmbedder } from "./providers/embedder";
 import { createGeminiProvider } from "./providers/gemini";
 import type { GenerateOptions, ImageInput, OnAiCall, TextProvider } from "./providers/types";
 
@@ -13,6 +14,7 @@ export { ZERO_TWO_LORE, type LoreSeed } from "./lore/zero-two";
 export type { AiCallRecord, GenerateOptions, ImageInput, OnAiCall, TextProvider } from "./providers/types";
 export { NoAllowedModelError } from "./providers/types";
 export { createGeminiProvider, defaultSupportsImages } from "./providers/gemini";
+export { createLoreEmbedder, EMBEDDING_MODEL } from "./providers/embedder";
 
 /** Free-tier models that were up when Gemma was overloaded (checked Dec 2026). */
 const DEFAULT_FALLBACKS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemma-4-31b-it"];
@@ -29,6 +31,12 @@ export function createProviderFromEnv(opts: { onCall?: OnAiCall } = {}): TextPro
       : DEFAULT_FALLBACKS,
     timeoutMs: Number(optionalEnv("AI_TIMEOUT_MS", "20000")) || 20_000,
   });
+}
+
+/** Null without an API key (e.g. an admin host that doesn't have one): lore then uses keywords only. */
+export function createLoreEmbedderFromEnv(): LoreEmbedder | null {
+  const key = optionalEnv("GEMINI_API_KEY");
+  return key ? createLoreEmbedder({ apiKey: key }) : null;
 }
 
 export interface GenerateReplyInput {
