@@ -7,6 +7,13 @@ How to write a release:
 - Body: short and friendly, written for Discord members (not for developers). Discord formatting works. Max 1600 characters.
 - Anything inside `<!-- … -->` stays here and is never posted.
 
+## 0.7.0 - Your server, your rules
+- Running a server? If you have **Manage Server**, use `/zerotwo settings` to decide when I reply and where, right here in Discord.
+- You can also pick where I post news, how long I wait between replies, and switch reactions, welcome-backs and birthdays on or off.
+- Only you see the menu, and changes are saved as you click.
+
+<!-- Dev notes: /zerotwo settings (#38). Components V2 menu, Manage Server checked on open and on every click, patchGuildSettings in core (row lock, only SERVER_ADMIN_FIELDS). Limits and cost cap stay admin-only. No migration. -->
+
 ## 0.6.0 - Little things
 - Sometimes I'll react to your message with an emoji. Only when I feel like it, so earn it~
 - If we're close and you disappear for a couple of weeks, I'll notice when you come back.

@@ -46,7 +46,7 @@ export const birthdayCommand: SlashCommand = {
       return;
     }
     if (!(await getReplySettings(db, guildId)).birthdaysEnabled) {
-      await say("Birthdays are switched off in this server, so I didn't save it.");
+      await say("Birthdays are switched off in this server, so I didn't save it. Someone with Manage Server can turn them on in `/zerotwo settings`.");
       return;
     }
     await upsertUser(db, { id: user.id, username: user.username, displayName: user.globalName });
