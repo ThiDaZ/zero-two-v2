@@ -52,6 +52,10 @@ export interface ReplySettings {
   serverHourlyLimit: number | null;
   /** Estimated USD per hour for this server; over it, free models only. Null = no cap. */
   serverHourlyBudgetUsd: number | null;
+  /** Little touches: emoji reactions, a warm hello after a long absence, birthday wishes. */
+  reactionsEnabled: boolean;
+  welcomeBacksEnabled: boolean;
+  birthdaysEnabled: boolean;
 }
 
 export const DEFAULT_REPLY_SETTINGS: ReplySettings = {
@@ -63,6 +67,9 @@ export const DEFAULT_REPLY_SETTINGS: ReplySettings = {
   memberHourlyLimit: null,
   serverHourlyLimit: null,
   serverHourlyBudgetUsd: null,
+  reactionsEnabled: true,
+  welcomeBacksEnabled: true,
+  birthdaysEnabled: false,
 };
 
 /**
@@ -101,6 +108,11 @@ export function shouldReply(s: ReplySettings, m: IncomingMessage): boolean {
     case "channels_only":
       return inChat;
   }
+}
+
+/** Where she posts birthday wishes: the first chat channel. Null = she has none, so she says it in a reply. */
+export function birthdayChannel(s: Pick<ReplySettings, "replyMode" | "chatChannelIds">): string | null {
+  return REPLY_MODE_INFO[s.replyMode].needsChannels ? (s.chatChannelIds[0] ?? null) : null;
 }
 
 export type SettingsValidation = { ok: true; value: ReplySettings } | { ok: false; error: string };
@@ -174,6 +186,9 @@ export function validateGuildSettings(raw: unknown, knownChannelIds: string[] | 
       memberHourlyLimit: memberLimit.value,
       serverHourlyLimit: serverLimit.value,
       serverHourlyBudgetUsd: budget.value,
+      reactionsEnabled: r.reactionsEnabled !== false,
+      welcomeBacksEnabled: r.welcomeBacksEnabled !== false,
+      birthdaysEnabled: r.birthdaysEnabled === true,
     },
   };
 }

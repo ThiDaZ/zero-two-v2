@@ -4,9 +4,9 @@ import { inviteUrl, permissionBits, readClientId } from "./invite";
 const ID = "123456789012345678";
 
 describe("invite links", () => {
-  it("asks only for the four permissions she needs", () => {
-    // 1024 + 2048 + 65536 + 274877906944
-    expect(permissionBits()).toBe("274877975552");
+  it("asks only for the five permissions she needs", () => {
+    // 64 + 1024 + 2048 + 65536 + 274877906944
+    expect(permissionBits()).toBe("274877975616");
   });
 
   it("builds a server invite with bot + slash command scopes", () => {
@@ -15,7 +15,7 @@ describe("invite links", () => {
     expect(Object.fromEntries(u.searchParams)).toEqual({
       client_id: ID,
       scope: "bot applications.commands",
-      permissions: "274877975552",
+      permissions: "274877975616",
       integration_type: "0",
     });
   });

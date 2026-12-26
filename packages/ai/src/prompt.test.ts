@@ -185,3 +185,23 @@ describe("buildPrompt: images", () => {
   });
 });
 
+describe("buildPrompt: little touches", () => {
+  const plain = buildPrompt(base);
+  it("changes nothing when there's no touch", () => {
+    expect(buildPrompt({ ...base, touches: { canReact: false, daysAway: null, birthday: false } })).toBe(plain);
+    expect(plain).not.toContain("RIGHT NOW");
+    expect(plain).not.toContain('"react"');
+  });
+  it("offers a reaction only when allowed", () => {
+    expect(buildPrompt({ ...base, touches: { canReact: true } })).toMatch(/"react": one emoji.*🍯/);
+  });
+  it("puts the moment after the message and before safety", () => {
+    const p = buildPrompt({ ...base, message: "i'm 13", touches: { daysAway: 21, birthday: true } });
+    const at = p.indexOf("=== RIGHT NOW ===");
+    expect(at).toBeGreaterThan(p.indexOf("=== NEW MESSAGE ==="));
+    expect(at).toBeLessThan(p.indexOf("=== SAFETY"));
+    expect(p).toContain("Today is Alt's birthday");
+    expect(p).toContain("haven't talked for about 3 weeks");
+    expect(buildPrompt({ ...base, touches: { daysAway: 95 } })).toContain("about 3 months");
+  });
+});

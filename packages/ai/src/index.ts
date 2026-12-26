@@ -1,11 +1,11 @@
 import { listEnv, optionalEnv, requireEnv } from "@zt/config";
 import { stageFor, type AwayNews, type ChatContext, type LoreContext, type PeopleContext } from "@zt/core";
-import { buildPrompt, safetyFor } from "./prompt";
+import { buildPrompt, safetyFor, type Touches } from "./prompt";
 import { parseModelOutput, type ParsedReply } from "./parse";
 import { createGeminiProvider } from "./providers/gemini";
 import type { GenerateOptions, ImageInput, OnAiCall, TextProvider } from "./providers/types";
 
-export { buildPrompt, safetyFor } from "./prompt";
+export { buildPrompt, safetyFor, type Touches } from "./prompt";
 export { detectSafetyFlags, type SafetyFlags } from "./safety";
 export { parseModelOutput, DISCORD_REPLY_MAX, type ParsedReply } from "./parse";
 export { CHARACTER_NAME } from "./persona/zero-two";
@@ -50,6 +50,8 @@ export interface GenerateReplyInput {
   images?: ImageInput[];
   /** Image attachments that couldn't be opened (too big, unsupported, download failed). */
   skippedImages?: number;
+  /** Little life touches for this reply. Left out when someone is in distress. */
+  touches?: Touches;
 }
 
 export async function generateReply(input: GenerateReplyInput): Promise<ParsedReply> {
@@ -58,8 +60,10 @@ export async function generateReply(input: GenerateReplyInput): Promise<ParsedRe
   // No image-capable model allowed (e.g. config): she answers the text and says she can't see it.
   const images = input.images ?? [];
   const visible = images.length > 0 && (input.provider.canSeeImages?.(input.generate) ?? false);
+  const touches = safety.selfHarm ? undefined : input.touches;
   const prompt = buildPrompt({
     safety,
+    touches,
     speakerName: input.speakerName,
     stage: stageFor(user.affection),
     score: user.affection,
@@ -75,6 +79,7 @@ export async function generateReply(input: GenerateReplyInput): Promise<ParsedRe
   });
   const raw = await input.provider.generate(prompt, { ...input.generate, images: visible ? images : undefined });
   const parsed = parseModelOutput(raw);
+  if (!touches?.canReact) parsed.react = null;
   // Someone in distress is never punished (or rewarded for leverage) by the score.
   return safety.selfHarm ? { ...parsed, delta: 0 } : parsed;
 }

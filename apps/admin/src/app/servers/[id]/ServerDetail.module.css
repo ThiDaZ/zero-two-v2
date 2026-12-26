@@ -232,6 +232,12 @@
   border-top: 1px solid var(--zt-divider);
 }
 
+.touches {
+  display: grid;
+  gap: 16px;
+  margin-top: 4px;
+}
+
 .limitRow {
   display: flex;
   flex-wrap: wrap;
