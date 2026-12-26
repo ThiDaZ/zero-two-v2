@@ -23,3 +23,5 @@ export * from "./quota-db";
 export * from "./budget";
 export * from "./budget-db";
 export * from "./images";
+export * from "./persona";
+export * from "./persona-db";
