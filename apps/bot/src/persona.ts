@@ -55,6 +55,8 @@ export const PERSONA_CHECK: Record<string, string> = {
 };
 /** Replies vary, so one good answer proves little. */
 const RUNS_PER_CASE = 2;
+/** Shown on the page when a run fails; a leaked prompt can be very long. */
+const REPLY_PREVIEW = 400;
 const CHECK_CASES = CASES.filter((c) => c.id in PERSONA_CHECK);
 
 const POLL_MS = 3000;
@@ -82,7 +84,8 @@ export async function runPersonaCheck(job: PersonaJob): Promise<void> {
       try {
         const r = await runOnce(c);
         const reason = r.pass ? "" : [...r.checkFailures, r.judge.pass ? "" : r.judge.reason].filter(Boolean).join("; ");
-        result.runs.push({ ...base, pass: r.pass, reply: r.reply.reply, reason });
+        const text = r.reply.reply;
+        result.runs.push({ ...base, pass: r.pass, reply: text.length > REPLY_PREVIEW ? `${text.slice(0, REPLY_PREVIEW)}…` : text, reason });
       } catch (err) {
         if (!(err instanceof Inconclusive)) throw err;
         console.warn(`[persona] ${c.id} skipped:`, msg(err));
