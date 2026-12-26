@@ -8,6 +8,8 @@ export interface LoreItem {
   title: string;
   content: string;
   spoiler: boolean;
+  /** How a matched entry was found (for the admin's test box). */
+  via?: "keyword" | "meaning";
 }
 
 export interface LoreContext {
@@ -30,6 +32,21 @@ export const LORE_LIMITS = {
   maxChars: 2400,
   /** Recent turns scanned for triggers (with lower weight than the new message). */
   historyTurns: 4,
+} as const;
+
+/**
+ * Meaning search (embeddings) for questions that name no trigger word. `minScore` belongs to
+ * the embedding model in @zt/ai: after changing that model, its text format or a lot of lore,
+ * run `pnpm lore:eval` and set it again.
+ */
+export const LORE_SEARCH = {
+  /** Cosine similarity. Everyday chat scores below this, real questions above it. */
+  minScore: 0.635,
+  /** At most this many entries per reply come from meaning search. */
+  maxEntries: 2,
+  /** Shorter messages ("lol", "hi there") aren't worth a search. */
+  minChars: 8,
+  maxChars: 500,
 } as const;
 
 const MESSAGE_WEIGHT = 3;
@@ -75,7 +92,7 @@ const toItem = (e: Matchable): LoreItem => ({ title: e.title, content: e.content
 
 /**
  * Pick lore for a reply. Pure: no DB, so it's easy to test and to reuse for the
- * admin "test a message" box. Step 2 (RAG) will merge vector hits into `matched`.
+ * admin "test a message" box. `addByMeaning` then fills the slots left over.
  */
 export function matchLore(
   entries: Matchable[],
@@ -108,10 +125,37 @@ export function matchLore(
   for (const { e } of scored) {
     if (matched.length >= maxEntries) break;
     if (used + e.content.length > maxChars) continue; // try a shorter one
-    matched.push(toItem(e));
+    matched.push({ ...toItem(e), via: "keyword" });
     used += e.content.length;
   }
   return { core, matched };
+}
+
+/** The text to search with, or null when a search can't help (too short, or keywords already filled every slot). */
+export function searchText(message: string, matched: LoreItem[]): string | null {
+  if (matched.length >= LORE_LIMITS.maxEntries) return null;
+  const text = message
+    .replace(/<a?:\w+:\d+>|<[@#][!&]?\d+>|https?:\/\/\S+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, LORE_SEARCH.maxChars);
+  return text.length >= LORE_SEARCH.minChars ? text : null;
+}
+
+/** Add the nearest entries after the keyword matches. Spoilers never come in this way: she needs a clear ask. */
+export function addByMeaning(lore: LoreContext, hits: (LoreItem & { score: number })[]): LoreContext {
+  const matched = [...lore.matched];
+  let used = matched.reduce((n, m) => n + m.content.length, 0);
+  let added = 0;
+  for (const { score, ...item } of [...hits].sort((a, b) => b.score - a.score)) {
+    if (added >= LORE_SEARCH.maxEntries || matched.length >= LORE_LIMITS.maxEntries) break;
+    if (score < LORE_SEARCH.minScore || item.spoiler || matched.some((m) => m.title === item.title)) continue;
+    if (used + item.content.length > LORE_LIMITS.maxChars) continue;
+    matched.push({ ...item, via: "meaning" });
+    used += item.content.length;
+    added++;
+  }
+  return { core: lore.core, matched };
 }
 
 // ── Validation (shared by the admin form and its server actions) ─────────────

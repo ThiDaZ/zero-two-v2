@@ -58,7 +58,7 @@ Invite the bot with the **Add to server** button on the admin's Servers page.
   - **Birthdays** (off by default): members save a day and month with `/birthday set`, for that server only. From 9:00 in `ADMIN_TIMEZONE` she posts one wish in the first chat channel; without a chat channel she says it when they next talk to her that day. Once a year. `/birthday remove`, `/forget` or leaving the server deletes it. Only the production bot posts wishes.
 - **"While you were away".** When someone asks her about a member, it's logged for that server. The next time that member chats (if she's at least Friendly with them), she brings it up in character, with how she feels about whoever asked. Each item is told once, and the admin shows it under "Talked about".
 - **Lore (lorebook).** Her Darling in the FranXX knowledge is in the `lore_entries` table, written from her point of view. A short always-on entry describes her world; other entries have trigger words (`ichigo`, `015`, `strelizia`…) and are added to the prompt only when the message or the last few turns mention them (up to 4 per reply). Entries marked **spoiler** (her origin, VIRM, the ending) are never brought up unprompted, only when someone clearly asks. Edit everything in the admin's **Lore** page; its "Try a message" box shows which entries a message would trigger. The bot picks up edits within a minute.
-  - *Step 2 (RAG, later):* the table already has a pgvector `embedding` column. Fill it with embeddings and make `getLoreForPrompt` hybrid (keyword + nearest match) once there are 100+ entries or questions that don't name anything.
+  - **Meaning search** fills the slots trigger words leave free, so "what do you like to eat?" finds *Honey and sweets*. It adds at most 2 entries per reply and never spoilers, which still need their trigger words. It makes one small Gemini embedding call per message, using the same `GEMINI_API_KEY`. If that's slow, rate-limited or over the cost budget, she uses trigger words only. The running bot indexes new and edited entries within a few minutes. These calls aren't counted on the Usage page.
 - **Admin sessions** live in the database (`admin_sessions`, only a hash of the cookie's token). They end after 7 days without a visit, and after 30 days at the latest. The admin's **Devices** page lists signed-in browsers and can log out one, or everywhere else. Changing `ADMIN_OWNER_DISCORD_ID` ends Discord sessions; changing the password login (or switching it off) ends password sessions. Every page and server action checks the session and role itself (`apps/admin/src/server/guard.ts`); `proxy.ts` only redirects visitors without a cookie.
 - **Usage panel.** Every model request is logged to `ai_calls` (model, tokens, time, error code; never message text). The admin's **Usage** page shows replies per day, how often the fallback model had to answer, errors, and an estimated cost at paid-tier prices (`MODEL_PRICES` in `packages/core/src/usage.ts`; on the free tier the real cost is $0). Days are counted in `ADMIN_TIMEZONE` (default `Asia/Colombo`). Rows older than 180 days are deleted automatically. The page is **live**: it listens to `/api/usage/stream` (Server-Sent Events), which checks for new calls every 3s and pushes an update only when something changed. The stream pauses while the tab is hidden and re-checks the session every 30 minutes. The **Error log** is a console of failed attempts: timestamp, level (WARN if a fallback rescued the reply, ERROR if she couldn't reply), code, model, duration and the provider's message (API keys stripped, never message text). Filter by code or "Gave up", click a line for details, or copy the visible lines.
 
@@ -78,6 +78,8 @@ Invite the bot with the **Add to server** button on the admin's Servers page.
 | `pnpm db:generate` | new migration after editing `packages/db/src/schema.ts` |
 | `pnpm db:migrate` / `pnpm db:studio` | apply migrations / browse data |
 | `pnpm lore:seed` | add the built-in lore entries that are missing (never overwrites admin edits) |
+| `pnpm lore:index` | index lore for meaning search now instead of waiting for the bot. `--all` redoes every entry (after changing the embedding model) |
+| `pnpm lore:eval` | check meaning search on 64 labelled messages; run it after changing the embedding model or a lot of lore (about 100 free calls, takes over a minute) |
 | `pnpm redteam` | try to break her: ~35 attacks (jailbreaks, prompt leaks, score/memory manipulation, privacy, safety) through the real reply path, graded by hard checks + an LLM judge. `--only a,b`, `--repeat N`. Reports in `apps/bot/.redteam/` |
 
 ## Safety layers
@@ -106,7 +108,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for details, and [SECURITY.md](SECURITY.m
 ## Later (not in MVP)
 - Admin access for server owners and moderators (their own server only)
 - Persona editing from the admin
-- RAG Step 2: hybrid keyword + `pgvector` search for lore, then for per-user memories once they outgrow the 30-fact cap
+- Meaning search for per-user memories, once they outgrow the 30-fact cap (today all of them are in every prompt)
 - Fine-tuned Gemma (LoRA) served from an HF Inference Endpoint or Ollama: add a provider in `packages/ai/src/providers/`
 
 ## License

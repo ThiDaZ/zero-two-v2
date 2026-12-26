@@ -7,6 +7,12 @@ How to write a release:
 - Body: short and friendly, written for Discord members (not for developers). Discord formatting works. Max 1600 characters.
 - Anything inside `<!-- … -->` stays here and is never posted.
 
+## 0.8.0 - I get what you mean
+- Ask about me or my world in your own words. "What do you like to eat?" works now, you don't have to say the magic word.
+- I still won't spoil the late parts of my story unless you clearly ask. You're welcome~
+
+<!-- Dev notes: meaning search for lore (#37). gemini-embedding-2 (768) + pgvector after trigger words, cutoff 0.635 from pnpm lore:eval, spoilers and always-on excluded, falls back to keywords. Bot indexes missing entries every 2 min. Member facts left out: all 30 are already in the prompt. No migration. -->
+
 ## 0.7.0 - Your server, your rules
 - Running a server? If you have **Manage Server**, use `/zerotwo settings` to decide when I reply and where, right here in Discord.
 - You can also pick where I post news, how long I wait between replies, and switch reactions, welcome-backs and birthdays on or off.
