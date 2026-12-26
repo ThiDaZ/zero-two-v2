@@ -20,6 +20,7 @@ import { DM_COOLDOWN_MS } from "../env";
 import { budgetFor, isFreeModel } from "../budget";
 import { imageSources, loadImages, withLateEmbeds } from "../images";
 import { loadLore } from "../lore";
+import { currentPersona } from "../persona";
 import { quotaGate } from "../quota";
 import { finishTouches, touchesFor } from "../touches";
 
@@ -143,7 +144,7 @@ export function createMessageHandler(client: Client, provider: TextProvider, emb
 
       // Other members of THIS server the message talks about (@mentions or names),
       // anyone who asked about the speaker while they were away, and matching lore.
-      const [others, awayNews, lore, media, touches] = await Promise.all([
+      const [others, awayNews, lore, media, touches, persona] = await Promise.all([
         getMentionedPeople(db, {
           guildId: message.guildId,
           askerId: userId,
@@ -159,6 +160,7 @@ export function createMessageHandler(client: Client, provider: TextProvider, emb
           loadImages(client, m, ownImages.urls.length || ownImages.skipped ? ownImages : pickImages(imageSources(m)), !!text),
         ),
         touchesFor(message, decision.settings, context.user),
+        currentPersona(),
       ]);
 
       const result = await generateReply({
@@ -173,6 +175,7 @@ export function createMessageHandler(client: Client, provider: TextProvider, emb
         images: media.images,
         skippedImages: media.skipped,
         touches,
+        persona,
         generate: {
           meta: { guildId: message.guildId, userId },
           allowModel: budget.freeOnly ? isFreeModel : undefined,
