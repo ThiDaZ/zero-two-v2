@@ -176,7 +176,7 @@ export function PersonaView({
         title="Prompt preview"
         extra={
           <span className={styles.previewActions}>
-            <span>The live persona, with an example user at Friendly</span>
+            <span>Live, with an example Friendly user</span>
             <Button size="small" icon={<CopyOutlined />} onClick={copy}>
               Copy
             </Button>

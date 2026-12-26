@@ -51,15 +51,16 @@
   white-space: nowrap;
 }
 
-.good {
+/* Two classes: AntD's own icon colour would win over one. */
+.runHead .good {
   color: var(--zt-positive);
 }
 
-.bad {
+.runHead .bad {
   color: var(--zt-negative);
 }
 
-.skipped {
+.runHead .skipped {
   color: var(--zt-warning);
 }
 

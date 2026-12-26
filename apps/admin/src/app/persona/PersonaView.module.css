@@ -12,8 +12,13 @@
 }
 
 .saveBar {
-  margin-top: 24px;
-  padding-top: 16px;
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: 24px -20px -18px;
+  padding: 12px 20px;
+  border-radius: 0 0 12px 12px;
+  background: var(--zt-surface);
   border-top: 1px solid var(--zt-divider);
 }
 
