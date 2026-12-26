@@ -1,0 +1,71 @@
+.stageRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--zt-text-2);
+}
+
+.stage {
+  width: 120px;
+}
+
+.log {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 160px;
+  max-height: 380px;
+  margin: 12px 0;
+  padding: 12px;
+  overflow-y: auto;
+  border: 1px solid var(--zt-divider);
+  border-radius: 8px;
+  background: var(--zt-surface-2);
+}
+
+.empty {
+  margin: 0;
+  font-size: 14px;
+  color: var(--zt-muted);
+}
+
+.you,
+.her {
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 14.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.you {
+  align-self: flex-end;
+  background: var(--zt-bubble-them);
+  color: var(--zt-text);
+}
+
+.her {
+  align-self: flex-start;
+  background: var(--zt-bubble-her);
+  color: var(--zt-bubble-her-text);
+}
+
+.delta {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.inputRow {
+  display: flex;
+  gap: 8px;
+}
+
+.error {
+  margin: 0 0 10px;
+  color: var(--zt-negative);
+}

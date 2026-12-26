@@ -1,9 +1,31 @@
-.path {
-  font-size: 12.5px;
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: var(--zt-code);
-  color: var(--zt-text-2);
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.side {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.saveBar {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--zt-divider);
+}
+
+.saveButtons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.saveError {
+  margin: 0 0 10px;
+  color: var(--zt-negative);
 }
 
 .gap {
@@ -129,6 +151,12 @@
 
 .toggle {
   padding: 4px 8px 8px;
+}
+
+@media (max-width: 1100px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 720px) {
