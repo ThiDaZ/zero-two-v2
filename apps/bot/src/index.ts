@@ -1,6 +1,6 @@
 import { Client, Events, GatewayIntentBits, MessageFlags, Partials, Status } from "discord.js";
 import type { BotPhase } from "@zt/core";
-import { createProviderFromEnv } from "@zt/ai";
+import { createLoreEmbedderFromEnv, createProviderFromEnv } from "@zt/ai";
 import { pruneAiCalls, pruneQuotaHits, recordAiCall } from "@zt/core";
 import { getDb } from "@zt/db";
 import { startAnnouncer } from "./announcer";
@@ -12,6 +12,8 @@ import { registerGuildSync } from "./events/guilds";
 import { createMessageHandler } from "./events/messageCreate";
 import { startHealthServer } from "./health";
 import { acquireBotLease, type HeldLease } from "./lease";
+import { startLoreIndexer } from "./lore";
+import { startBirthdays } from "./touches";
 
 const client = new Client({
   intents: [
@@ -31,6 +33,8 @@ const provider = createProviderFromEnv({
   },
 });
 
+const embedder = createLoreEmbedderFromEnv();
+
 const DAY_MS = 86_400_000;
 const prune = () =>
   Promise.all([pruneAiCalls(getDb()), pruneQuotaHits(getDb())])
@@ -41,20 +45,22 @@ client.once(Events.ClientReady, (c) => {
   console.log(`[bot] logged in as ${c.user.tag} using ${provider.name}`);
   void syncCommands(c);
   if (env.isPrimary) startBroadcasts(c);
-  else console.log("[bot] local copy: release notes and announcements are left to production (BOT_PRIMARY=true turns them on)");
+  else console.log("[bot] local copy: release notes, announcements and birthday posts are left to production (BOT_PRIMARY=true turns them on)");
+  if (embedder) startLoreIndexer(embedder);
   void prune();
   setInterval(prune, DAY_MS).unref();
 });
 
 /** Once for everyone, so only the primary bot does this. */
 function startBroadcasts(c: Client<true>): void {
+  startBirthdays(c);
   // Release notes first, so in "post" mode the announcer's first check already picks them up.
   // Render sets RENDER_GIT_COMMIT; "back online" waits for a different commit than the one that sent the notice.
   void announceRelease().then(() => startAnnouncer(c, { startedAt: new Date(startedAt), commit: process.env.RENDER_GIT_COMMIT || null }));
 }
 
 registerGuildSync(client);
-client.on(Events.MessageCreate, createMessageHandler(client, provider));
+client.on(Events.MessageCreate, createMessageHandler(client, provider, embedder));
 
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand()) return;

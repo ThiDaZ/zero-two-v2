@@ -6,21 +6,22 @@ import {
   getAwayNews,
   getChatContext,
   getDmsEnabled,
-  getLoreForPrompt,
   getMentionedPeople,
   getReplySettings,
   pickImages,
   recordExchange,
   shouldReply,
   withImageNote,
-  type LoreContext,
+  type LoreEmbedder,
   type ReplySettings,
 } from "@zt/core";
 import { getDb } from "@zt/db";
 import { DM_COOLDOWN_MS } from "../env";
 import { budgetFor, isFreeModel } from "../budget";
 import { imageSources, loadImages, withLateEmbeds } from "../images";
+import { loadLore } from "../lore";
 import { quotaGate } from "../quota";
+import { finishTouches, touchesFor } from "../touches";
 
 const lastReplyAt = new Map<string, number>();
 const inFlight = new Set<string>();
@@ -90,7 +91,7 @@ async function sendReply(message: Message, content: string): Promise<void> {
   }
 }
 
-export function createMessageHandler(client: Client, provider: TextProvider) {
+export function createMessageHandler(client: Client, provider: TextProvider, embedder: LoreEmbedder | null = null) {
   return async function onMessage(message: Message): Promise<void> {
     if (message.author.bot || message.system) return;
     const userId = message.author.id;
@@ -142,7 +143,7 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
 
       // Other members of THIS server the message talks about (@mentions or names),
       // anyone who asked about the speaker while they were away, and matching lore.
-      const [others, awayNews, lore, media] = await Promise.all([
+      const [others, awayNews, lore, media, touches] = await Promise.all([
         getMentionedPeople(db, {
           guildId: message.guildId,
           askerId: userId,
@@ -151,11 +152,13 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
           mentionedIds: [...message.mentions.users.keys()].filter((id) => id !== client.user?.id && id !== userId),
         }),
         getAwayNews(db, { guildId: message.guildId, userId, listenerScore: context.user.affection }),
-        loadLore(db, text, context.history.map((m) => m.content)),
+        // Over the cost budget: keywords only, no extra API call.
+        loadLore(text, context.history.map((m) => m.content), budget.freeOnly ? null : embedder),
         // A GIF/image link's preview can arrive a moment later; wait for it (typing is already showing).
         withLateEmbeds(client, message, text).then((m) =>
           loadImages(client, m, ownImages.urls.length || ownImages.skipped ? ownImages : pickImages(imageSources(m)), !!text),
         ),
+        touchesFor(message, decision.settings, context.user),
       ]);
 
       const result = await generateReply({
@@ -169,6 +172,7 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
         lore,
         images: media.images,
         skippedImages: media.skipped,
+        touches,
         generate: {
           meta: { guildId: message.guildId, userId },
           allowModel: budget.freeOnly ? isFreeModel : undefined,
@@ -183,6 +187,7 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
 
       await sendReply(message, result.reply + stageNote);
       lastReplyAt.set(userId, Date.now());
+      void finishTouches(message, touches, result.react);
 
       await recordExchange(db, {
         userId,
@@ -207,14 +212,4 @@ export function createMessageHandler(client: Client, provider: TextProvider) {
       inFlight.delete(userId);
     }
   };
-}
-
-/** Lore is a bonus: if it can't load (e.g. migration not applied yet), reply without it. */
-async function loadLore(db: ReturnType<typeof getDb>, message: string, history: string[]): Promise<LoreContext | undefined> {
-  try {
-    return await getLoreForPrompt(db, { message, history });
-  } catch (err) {
-    console.warn("[lore] skipped:", err instanceof Error ? err.message : err);
-    return undefined;
-  }
 }

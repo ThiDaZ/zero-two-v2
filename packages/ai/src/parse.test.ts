@@ -22,7 +22,14 @@ describe("parseModelOutput: mass mentions", () => {
 describe("parseModelOutput", () => {
   it("parses clean JSON", () => {
     const r = parseModelOutput('{"reply":"Hmm? Tasty~","delta":2,"fact":null}');
-    expect(r).toEqual({ reply: "Hmm? Tasty~", delta: 2, fact: null, impression: null, structured: true });
+    expect(r).toEqual({ reply: "Hmm? Tasty~", delta: 2, fact: null, impression: null, react: null, structured: true });
+  });
+
+  it("takes a reaction only from her list, and never fails the reply over it", () => {
+    expect(parseModelOutput('{"reply":"ok","react":"🍯"}').react).toBe("🍯");
+    for (const bad of ['"💋"', '"@everyone"', "null", "5", '["🍯"]']) {
+      expect(parseModelOutput(`{"reply":"ok","react":${bad}}`)).toMatchObject({ reply: "ok", react: null, structured: true });
+    }
   });
 
   it("parses an impression and treats 'null' as none", () => {
@@ -50,7 +57,7 @@ describe("parseModelOutput", () => {
 
   it("falls back to raw text with no score change", () => {
     const r = parseModelOutput("Darling~ you're late.");
-    expect(r).toEqual({ reply: "Darling~ you're late.", delta: 0, fact: null, impression: null, structured: false });
+    expect(r).toEqual({ reply: "Darling~ you're late.", delta: 0, fact: null, impression: null, react: null, structured: false });
   });
 
   it("never returns an empty reply or leaks broken JSON", () => {

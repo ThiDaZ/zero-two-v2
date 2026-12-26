@@ -7,6 +7,27 @@ How to write a release:
 - Body: short and friendly, written for Discord members (not for developers). Discord formatting works. Max 1600 characters.
 - Anything inside `<!-- … -->` stays here and is never posted.
 
+## 0.8.0 - I get what you mean
+- Ask about me or my world in your own words. "What do you like to eat?" works now, you don't have to say the magic word.
+- I still won't spoil the late parts of my story unless you clearly ask. You're welcome~
+
+<!-- Dev notes: meaning search for lore (#37). gemini-embedding-2 (768) + pgvector after trigger words, cutoff 0.635 from pnpm lore:eval, spoilers and always-on excluded, falls back to keywords. Bot indexes missing entries every 2 min. Member facts left out: all 30 are already in the prompt. No migration. -->
+
+## 0.7.0 - Your server, your rules
+- Running a server? If you have **Manage Server**, use `/zerotwo settings` to decide when I reply and where, right here in Discord.
+- You can also pick where I post news, how long I wait between replies, and switch reactions, welcome-backs and birthdays on or off.
+- Only you see the menu, and changes are saved as you click.
+
+<!-- Dev notes: /zerotwo settings (#38). Components V2 menu, Manage Server checked on open and on every click, patchGuildSettings in core (row lock, only SERVER_ADMIN_FIELDS). Limits and cost cap stay admin-only. No migration. -->
+
+## 0.6.0 - Little things
+- Sometimes I'll react to your message with an emoji. Only when I feel like it, so earn it~
+- If we're close and you disappear for a couple of weeks, I'll notice when you come back.
+- Tell me your birthday with `/birthday set` and I'll wish you a happy one in this server. Day and month only, I don't need to know how old you are.
+- Your server has to switch birthdays on first. Changed your mind? `/birthday remove`.
+
+<!-- Dev notes: little touches (#39). `react` field offered only when allowed (switch, permission, 10 min per channel); welcome-back at 14+ days for Close/Darling; birthdays table per server (migration 0017), claimed before posting, primary bot only. No extra model calls. Invite link also asks for Add Reactions. -->
+
 ## 0.5.0 - See what I remember about you
 - Use `/memories` to see what I've kept about you: things you told me, and how I feel about you. Yes, the honest version.
 - Don't like one? Pick it and I'll forget just that. I'll ask first, in case you change your mind.

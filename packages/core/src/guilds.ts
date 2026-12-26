@@ -1,5 +1,5 @@
 import { and, asc, botSettings, desc, eq, guildMembers, guilds, inArray, isNull, messages, notInArray, sql, users, type Db, type GuildChannel } from "@zt/db";
-import { DEFAULT_REPLY_SETTINGS, validateGuildSettings, type ReplySettings } from "./reply-rules";
+import { DEFAULT_REPLY_SETTINGS, SERVER_ADMIN_FIELDS, validateGuildSettings, type ReplySettings, type ServerAdminPatch } from "./reply-rules";
 
 // ── Sync from the bot ────────────────────────────────────────────────────────
 
@@ -66,6 +66,20 @@ export async function markMissingGuildsLeft(db: Db, activeIds: string[]): Promis
 
 // ── Settings for the bot (cached) ────────────────────────────────────────────
 
+const settingsColumns = {
+  replyMode: guilds.replyMode,
+  chatChannelIds: guilds.chatChannelIds,
+  ignoredChannelIds: guilds.ignoredChannelIds,
+  respondToName: guilds.respondToName,
+  cooldownSeconds: guilds.cooldownSeconds,
+  memberHourlyLimit: guilds.memberHourlyLimit,
+  serverHourlyLimit: guilds.serverHourlyLimit,
+  serverHourlyBudgetUsd: guilds.serverHourlyBudgetUsd,
+  reactionsEnabled: guilds.reactionsEnabled,
+  welcomeBacksEnabled: guilds.welcomeBacksEnabled,
+  birthdaysEnabled: guilds.birthdaysEnabled,
+};
+
 const CACHE_MS = 30_000;
 const guildCache = new Map<string, { at: number; value: ReplySettings }>();
 let botCache: { at: number; dmsEnabled: boolean } | null = null;
@@ -75,16 +89,7 @@ export async function getReplySettings(db: Db, guildId: string, now = Date.now()
   const hit = guildCache.get(guildId);
   if (hit && now - hit.at < CACHE_MS) return hit.value;
   const [row] = await db
-    .select({
-      replyMode: guilds.replyMode,
-      chatChannelIds: guilds.chatChannelIds,
-      ignoredChannelIds: guilds.ignoredChannelIds,
-      respondToName: guilds.respondToName,
-      cooldownSeconds: guilds.cooldownSeconds,
-      memberHourlyLimit: guilds.memberHourlyLimit,
-      serverHourlyLimit: guilds.serverHourlyLimit,
-      serverHourlyBudgetUsd: guilds.serverHourlyBudgetUsd,
-    })
+    .select(settingsColumns)
     .from(guilds)
     .where(eq(guilds.id, guildId));
   const value = row ?? DEFAULT_REPLY_SETTINGS;
@@ -129,6 +134,50 @@ export async function updateGuildSettings(db: Db, guildId: string, raw: unknown)
     .where(eq(guilds.id, guildId));
   clearGuildCache(guildId);
   return { ok: true };
+}
+
+export interface ServerSettings {
+  settings: ReplySettings;
+  announceChannelId: string | null;
+  channels: GuildChannel[];
+}
+
+/** Fresh from the database (not the bot's cache), for `/zerotwo settings`. Null = not synced yet. */
+export async function getServerSettings(db: Db, guildId: string): Promise<ServerSettings | null> {
+  const [row] = await db
+    .select({ settings: settingsColumns, announceChannelId: guilds.announceChannelId, channels: guilds.channels })
+    .from(guilds)
+    .where(eq(guilds.id, guildId));
+  return row ?? null;
+}
+
+/**
+ * Change some settings from inside the server. Only SERVER_ADMIN_FIELDS are used, whatever
+ * is passed; the rest keeps its current value, so it can't undo a change made elsewhere.
+ */
+export async function patchGuildSettings(db: Db, guildId: string, patch: ServerAdminPatch): Promise<SettingsWriteResult> {
+  const result = await db.transaction(async (tx): Promise<SettingsWriteResult> => {
+    const [row] = await tx.select({ settings: settingsColumns, channels: guilds.channels }).from(guilds).where(eq(guilds.id, guildId)).for("update");
+    if (!row) return { ok: false, error: "That server isn't known yet." };
+    const known = row.channels.map((c) => c.id);
+    // Channels deleted since the last save must not block an unrelated change.
+    const next = {
+      ...row.settings,
+      chatChannelIds: row.settings.chatChannelIds.filter((id) => known.includes(id)),
+      ignoredChannelIds: row.settings.ignoredChannelIds.filter((id) => known.includes(id)),
+    };
+    for (const field of SERVER_ADMIN_FIELDS) if (patch[field] !== undefined) Object.assign(next, { [field]: patch[field] });
+    // A channel is in one list only: the newest pick wins, like in the admin.
+    if (patch.chatChannelIds) next.ignoredChannelIds = next.ignoredChannelIds.filter((id) => !patch.chatChannelIds!.includes(id));
+    else if (patch.ignoredChannelIds) next.chatChannelIds = next.chatChannelIds.filter((id) => !patch.ignoredChannelIds!.includes(id));
+
+    const v = validateGuildSettings(next, known);
+    if (!v.ok) return v;
+    await tx.update(guilds).set({ ...v.value, settingsUpdatedAt: new Date() }).where(eq(guilds.id, guildId));
+    return { ok: true };
+  });
+  clearGuildCache(guildId);
+  return result;
 }
 
 /** Pick (or clear, with null) the channel announcements are posted to. Must be one of the server's synced channels. */

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { clampDelta } from "@zt/core";
+import { clampDelta, parseReaction, type Reaction } from "@zt/core";
 
 export const DISCORD_REPLY_MAX = 1900;
 
@@ -9,6 +9,8 @@ export interface ParsedReply {
   fact: string | null;
   /** Her first-person feeling about the speaker, when this message was notable. */
   impression: string | null;
+  /** Emoji to add to their message; only when she was offered to. */
+  react: Reaction | null;
   /** false when the model didn't return valid JSON and we fell back to raw text. */
   structured: boolean;
 }
@@ -18,6 +20,7 @@ const schema = z.object({
   delta: z.unknown().optional(),
   fact: z.string().nullish(),
   impression: z.string().nullish(),
+  react: z.unknown().optional(),
 });
 
 /** "@everyone"/"@here" can't ping (allowedMentions is empty), but they still look like a mass ping. */
@@ -74,12 +77,13 @@ export function parseModelOutput(raw: string): ParsedReply {
       delta: clampDelta(parsed.data.delta),
       fact: safeMemory(optionalText(parsed.data.fact)),
       impression: optionalText(parsed.data.impression),
+      react: parseReaction(parsed.data.react),
       structured: true,
     };
   }
   // Fallback: no score change. Use plain text, but never leak broken JSON into chat.
   const text = json === undefined ? raw.replace(/```[a-z]*\n?|```/gi, "").trim() : "";
-  return { reply: trimReply(text || FALLBACK_REPLY), delta: 0, fact: null, impression: null, structured: false };
+  return { reply: trimReply(text || FALLBACK_REPLY), delta: 0, fact: null, impression: null, react: null, structured: false };
 }
 
 export const FALLBACK_REPLY = "Hmm? Say that again~";

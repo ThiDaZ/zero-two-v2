@@ -123,14 +123,14 @@ export const memberMentions = pgTable(
 
 export type MemberMention = typeof memberMentions.$inferSelect;
 
-/** Embedding size reserved for Step 2 (RAG), e.g. gemini-embedding-001 with outputDimensionality 768. */
+/** Size of the lore vectors; must match the embedder in packages/ai/src/providers/embedder.ts. */
 export const LORE_EMBEDDING_DIMENSIONS = 768;
 
 export const loreKind = pgEnum("lore_kind", ["character", "place", "term", "event", "self"]);
 
 /**
  * Darling in the FranXX lore, written from Zero Two's point of view.
- * Step 1: picked by keyword triggers. Step 2: `embedding` filled for hybrid search.
+ * Picked by keyword triggers first, then by meaning (`embedding`, filled by the bot).
  */
 export const loreEntries = pgTable(
   "lore_entries",
@@ -246,6 +246,12 @@ export const guilds = pgTable("guilds", {
   serverHourlyLimit: integer("server_hourly_limit"),
   /** Estimated USD per hour for this server; over it she only uses free models here. Null = no cap. */
   serverHourlyBudgetUsd: doublePrecision("server_hourly_budget_usd"),
+  /** She sometimes adds an emoji reaction to a message she replies to. */
+  reactionsEnabled: boolean("reactions_enabled").notNull().default(true),
+  /** A warmer hello when someone close to her returns after a long time. */
+  welcomeBacksEnabled: boolean("welcome_backs_enabled").notNull().default(true),
+  /** `/birthday` and birthday wishes. */
+  birthdaysEnabled: boolean("birthdays_enabled").notNull().default(false),
   settingsUpdatedAt: timestamp("settings_updated_at", { withTimezone: true }),
   /** Where announcements (maintenance, updates) are posted. Null = this server gets none. */
   announceChannelId: text("announce_channel_id"),
@@ -416,5 +422,26 @@ export const adminSessions = pgTable(
       "admin_sessions_method_check",
       sql`(${t.method} = 'discord' and ${t.adminUserId} is not null) or (${t.method} = 'password' and ${t.adminUserId} is null and ${t.credentialVersion} is not null)`,
     ),
+  ],
+);
+
+/** Birthdays shared with `/birthday`, for one server only. Never a year, so no ages. */
+export const birthdays = pgTable(
+  "birthdays",
+  {
+    guildId: text("guild_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    month: smallint("month").notNull(),
+    day: smallint("day").notNull(),
+    /** The last year she wished them a happy birthday here, so it happens once. */
+    wishedYear: integer("wished_year"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.guildId, t.userId] }),
+    index("birthdays_date_idx").on(t.month, t.day),
+    check("birthdays_date_check", sql`${t.month} between 1 and 12 and ${t.day} between 1 and 31`),
   ],
 );

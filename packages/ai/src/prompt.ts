@@ -1,5 +1,5 @@
 import type { AwayNews, ChatContext, LoreContext, PeopleContext, Stage } from "@zt/core";
-import { MAX_DELTA_PER_MESSAGE } from "@zt/core";
+import { MAX_DELTA_PER_MESSAGE, REACTIONS } from "@zt/core";
 import { CHARACTER_NAME, EXAMPLES, PERSONA, RULES } from "./persona/zero-two";
 import { detectSafetyFlags, safetySection, type SafetyFlags } from "./safety";
 
@@ -24,6 +24,17 @@ export interface PromptInput {
   safety?: SafetyFlags;
   /** Images attached to the new message; `visible` = sent to the model with the prompt; `skipped` = ones she couldn't open. */
   images?: { count: number; visible: boolean; skipped?: number };
+  touches?: Touches;
+}
+
+/** Little life touches she may use in this reply. */
+export interface Touches {
+  /** She may also react to the message with an emoji. */
+  canReact?: boolean;
+  /** Days since someone close last talked to her, when it's a special return. */
+  daysAway?: number | null;
+  /** It's their birthday and she hasn't said so yet. */
+  birthday?: boolean;
 }
 
 /** Strip characters that could fake our transcript/section markers. */
@@ -132,6 +143,22 @@ ${speaker} attached ${what}, shown after these instructions. First read all the 
 - "fact": only what ${speaker} says about themselves, never details of other people in the image.${extra}`;
 }
 
+/** A special moment for this reply: they came back after a long time, or it's their birthday. */
+function momentSection(input: PromptInput, speaker: string): string | null {
+  const days = input.touches?.daysAway;
+  const lines: string[] = [];
+  if (input.touches?.birthday) {
+    lines.push(`- Today is ${speaker}'s birthday. Wish them a happy birthday in this reply, in your own voice. You don't know how old they are: don't guess or ask.`);
+  }
+  if (days) {
+    const ago = days < 60 ? `about ${Math.round(days / 7)} weeks` : `about ${Math.round(days / 30)} months`;
+    lines.push(`- ${speaker} is back: you two haven't talked for ${ago}. Open with a short, warm "you're back" in your own voice, then answer their message. You can admit you noticed they were gone, but don't make them feel guilty and don't invent what they were doing.`);
+  }
+  return lines.length ? `=== RIGHT NOW ===\n${lines.join("\n")}` : null;
+}
+
+const REACT_FORMAT = `- Add one more field, "react": one emoji to put on their message, or null. Only ${REACTIONS.join(" ")}. Use it only when the message really gets a reaction out of you (funny, sweet, shocking, about honey); most messages get null, and so does anything sad or serious.`;
+
 /** Safety flags from what this speaker said now, recently, and about themselves. */
 export function safetyFor(input: Pick<PromptInput, "message" | "facts" | "history">): SafetyFlags {
   return detectSafetyFlags({
@@ -174,8 +201,9 @@ How to treat them: ${input.stage.tone}`,
     `=== RECENT CONVERSATION ===\n${history}`,
     `=== NEW MESSAGE ===\n${name}: ${sanitize(input.message) || "(no text, just the attachment)"}`,
     imageSection(input, name),
+    momentSection(input, name),
     safetySection(input.safety ?? safetyFor(input)),
-    OUTPUT_FORMAT,
+    input.touches?.canReact ? `${OUTPUT_FORMAT}\n${REACT_FORMAT}` : OUTPUT_FORMAT,
   ]
     .filter((s): s is string => !!s)
     .join("\n\n");

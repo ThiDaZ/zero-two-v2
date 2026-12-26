@@ -5,16 +5,17 @@
 
 /**
  * Only what she needs. Changing this changes what server admins are asked to grant.
- * View Channels, Send Messages, Send Messages in Threads, Read Message History.
+ * View Channels, Send Messages, Send Messages in Threads, Read Message History, Add Reactions.
  */
 export const BOT_PERMISSIONS = {
+  AddReactions: 1n << 6n,
   ViewChannel: 1n << 10n,
   SendMessages: 1n << 11n,
   ReadMessageHistory: 1n << 16n,
   SendMessagesInThreads: 1n << 38n,
 } as const;
 
-export const BOT_PERMISSION_LABELS = ["View channels", "Send messages", "Send messages in threads", "Read message history"];
+export const BOT_PERMISSION_LABELS = ["View channels", "Send messages", "Send messages in threads", "Read message history", "Add reactions"];
 
 export const permissionBits = (): string => Object.values(BOT_PERMISSIONS).reduce((a, b) => a | b, 0n).toString();
 

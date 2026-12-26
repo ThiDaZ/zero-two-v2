@@ -71,6 +71,7 @@ Later changes: service → **Environment** (it redeploys). On every deploy Rende
    | `DATABASE_POOL_MAX` | `3` |
    | `ENABLE_EXPERIMENTAL_COREPACK` | `1` (uses the repo's pnpm 12.29 instead of guessing from the lockfile) |
    | `ADMIN_TIMEZONE` | optional, defaults to `Asia/Colombo` |
+   | `GEMINI_API_KEY` | optional, only so the Lore page's *Try a message* box can test meaning search (the bot uses its own) |
 
 4. **Deploy.** Then Settings → **Build and Deployment** → Node.js **24.x**, and Settings → **Git** → Production Branch **`main`**.
 5. Open `https://<project>.vercel.app` and log in. Servers should list her servers; Usage should say **Live**.

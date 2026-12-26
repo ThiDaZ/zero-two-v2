@@ -1,20 +1,22 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { guilds, type Db } from "@zt/db";
+import { eq, guilds, type Db } from "@zt/db";
 import {
   clearGuildCache,
   getDmsEnabled,
   getGuildDetail,
   getReplySettings,
+  getServerSettings,
   listGuilds,
   markGuildLeft,
   markMissingGuildsLeft,
+  patchGuildSettings,
   setDmsEnabled,
   syncGuild,
   updateGuildSettings,
   type GuildInfo,
 } from "./guilds";
 import { recordExchange, upsertUser } from "./memory";
-import { DEFAULT_REPLY_SETTINGS } from "./reply-rules";
+import { DEFAULT_REPLY_SETTINGS, type ServerAdminPatch } from "./reply-rules";
 import { createTestDb } from "./test-db";
 
 const info = (id: string, over: Partial<GuildInfo> = {}): GuildInfo => ({
@@ -108,5 +110,54 @@ describe("guilds DB", () => {
     expect(await getDmsEnabled(db)).toBe(true);
     await setDmsEnabled(db, false);
     expect(await getDmsEnabled(db)).toBe(false);
+  });
+});
+
+describe("patchGuildSettings (/zerotwo settings)", () => {
+  let db: Db;
+  const G = "44444";
+  const general = "444441";
+  const chat = "444442";
+  beforeAll(async () => {
+    db = await createTestDb();
+    await syncGuild(db, info(G));
+  });
+  const patch = (p: ServerAdminPatch) => patchGuildSettings(db, G, p);
+  const now = async () => (await getServerSettings(db, G))!.settings;
+
+  it("changes only what was picked, and the bot sees it at once", async () => {
+    await updateGuildSettings(db, G, { ...DEFAULT_REPLY_SETTINGS, memberHourlyLimit: 7, cooldownSeconds: 9 });
+    await getReplySettings(db, G); // cached
+    expect(await patch({ respondToName: true })).toEqual({ ok: true });
+    expect(await getReplySettings(db, G)).toEqual({ ...DEFAULT_REPLY_SETTINGS, memberHourlyLimit: 7, cooldownSeconds: 9, respondToName: true });
+  });
+
+  it("can't touch the limits or the cost cap", async () => {
+    await patch({ memberHourlyLimit: 300, serverHourlyLimit: 3000, serverHourlyBudgetUsd: 100, birthdaysEnabled: true } as ServerAdminPatch);
+    expect(await now()).toMatchObject({ memberHourlyLimit: 7, serverHourlyLimit: null, serverHourlyBudgetUsd: null, birthdaysEnabled: true });
+  });
+
+  it("follows the same rules as the admin and saves nothing when they fail", async () => {
+    const before = await now();
+    for (const bad of [{ replyMode: "channels_only" as const }, { cooldownSeconds: 601 }, { cooldownSeconds: 1.5 }, { chatChannelIds: ["99999"] }]) {
+      expect(await patch(bad), JSON.stringify(bad)).toMatchObject({ ok: false });
+    }
+    expect(await now()).toEqual(before);
+    expect(await patchGuildSettings(db, "nope", {})).toMatchObject({ ok: false });
+    expect(await getServerSettings(db, "nope")).toBeNull();
+  });
+
+  it("keeps a channel in one list", async () => {
+    await patch({ chatChannelIds: [general, chat] });
+    await patch({ ignoredChannelIds: [general] });
+    expect(await now()).toMatchObject({ chatChannelIds: [chat], ignoredChannelIds: [general] });
+    await patch({ chatChannelIds: [general] });
+    expect(await now()).toMatchObject({ chatChannelIds: [general], ignoredChannelIds: [] });
+  });
+
+  it("a deleted channel doesn't block other changes", async () => {
+    await db.update(guilds).set({ ignoredChannelIds: ["99999"] }).where(eq(guilds.id, G));
+    expect(await patch({ reactionsEnabled: false })).toEqual({ ok: true });
+    expect(await now()).toMatchObject({ reactionsEnabled: false, ignoredChannelIds: [] });
   });
 });
