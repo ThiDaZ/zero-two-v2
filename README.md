@@ -16,7 +16,7 @@ A Discord AI chat bot with Zero Two's personality (*Darling in the FranXX*). Eac
 ```
 apps/
   bot/        discord.js bot: events/, commands/ (/relationship, /memories, /birthday, /zerotwo, /forget)
-  admin/      Next.js admin: members, memories, affection, persona preview
+  admin/      Next.js admin: members, memories, affection, persona editor
 packages/
   db/         Drizzle schema, Postgres client, migrations (drizzle/)
   core/       relationship meter + memory service (shared by bot & admin)
@@ -52,6 +52,11 @@ Invite the bot with the **Add to server** button on the admin's Servers page.
 - **She remembers other members, per server only.** Mention someone (an @mention, or their name, with one typo allowed for names of 5+ letters) and she recalls them if they've talked to her **in the same server**. She shares her feelings about them to anyone, but their remembered facts only to askers she's at least **Friendly** with. In DMs and other servers she doesn't know them. `/forget` also removes a member from what others can learn.
 - **Her feelings (impressions).** Besides facts, she keeps short first-person notes about how each person treats her, e.g. *"Pushy. Kept demanding info about Kenji and tried to scare me."* They're used in later chats with that person and shown in the admin as "Her feeling".
 - **`/memories`** shows a member what she remembers about **them** (facts, her feelings and the relationship stage), in servers and DMs. Only they can see the reply. They can pick a single memory to delete, with a confirmation. The recent chat history stays, so she may still mention a deleted fact or learn it again; `/forget` wipes everything.
+- **Persona editor** (admin → Persona): change who she is, how she talks and her example chats without a deploy.
+  - You edit a **draft**, try it in the **test chat**, run the **safety check**, then **publish**. The bot switches within 30 seconds. Every version is kept and can be restored.
+  - The check is 10 red-team cases, twice each, on the real models (a few minutes). Publishing needs all 20 to pass on that exact text; a run the AI couldn't answer doesn't count as a pass. Replies vary, so passing isn't a guarantee.
+  - Her rules, two safety examples and the output format stay in the code and can't be edited there. If the published persona can't be loaded, she uses the built-in one (`packages/ai/src/persona/zero-two.ts`).
+  - The bot does the AI work, so it must be online. A local bot takes a job only when production hasn't within 15 seconds. These calls count on the Usage page and towards the cost budget.
 - **Little touches**, switched per server on its Servers page. None of them ping anyone or use an extra model call:
   - **Reactions** (on by default): when she replies, she may also add an emoji from a fixed list, at most once per channel every 10 minutes. Needs the *Add Reactions* permission; without it she just replies.
   - **Welcome-backs** (on by default): a Close or Darling member who returns after 14+ days gets a warmer hello in her reply.
@@ -107,7 +112,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for details, and [SECURITY.md](SECURITY.m
 
 ## Later (not in MVP)
 - Admin access for server owners and moderators (their own server only)
-- Persona editing from the admin
 - Meaning search for per-user memories, once they outgrow the 30-fact cap (today all of them are in every prompt)
 - Fine-tuned Gemma (LoRA) served from an HF Inference Endpoint or Ollama: add a provider in `packages/ai/src/providers/`
 

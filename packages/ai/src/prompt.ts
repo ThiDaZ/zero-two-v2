@@ -1,6 +1,6 @@
-import type { AwayNews, ChatContext, LoreContext, PeopleContext, Stage } from "@zt/core";
+import type { AwayNews, ChatContext, LoreContext, PeopleContext, PersonaContent, Stage } from "@zt/core";
 import { MAX_DELTA_PER_MESSAGE, REACTIONS } from "@zt/core";
-import { CHARACTER_NAME, EXAMPLES, PERSONA, RULES } from "./persona/zero-two";
+import { BUILT_IN_PERSONA, CHARACTER_NAME, RULES, examplesSection, personaSection } from "./persona/zero-two";
 import { detectSafetyFlags, safetySection, type SafetyFlags } from "./safety";
 
 export interface PromptInput {
@@ -25,6 +25,8 @@ export interface PromptInput {
   /** Images attached to the new message; `visible` = sent to the model with the prompt; `skipped` = ones she couldn't open. */
   images?: { count: number; visible: boolean; skipped?: number };
   touches?: Touches;
+  /** The persona published in the admin. Omit for the built-in one. */
+  persona?: PersonaContent;
 }
 
 /** Little life touches she may use in this reply. */
@@ -186,10 +188,11 @@ export function buildPrompt(input: PromptInput): string {
         .join("\n")
     : "(this is your first conversation)";
 
+  const persona = input.persona ?? BUILT_IN_PERSONA;
   return [
-    PERSONA,
+    personaSection(persona),
     RULES,
-    EXAMPLES,
+    examplesSection(persona),
     loreSection(input),
     `=== YOUR RELATIONSHIP WITH ${name.toUpperCase()} ===
 Stage: ${input.stage.label} (${input.stage.id}), affection ${input.score}/100

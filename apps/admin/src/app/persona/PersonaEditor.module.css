@@ -1,0 +1,88 @@
+.editor {
+  display: grid;
+  gap: 24px;
+}
+
+.labelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 600;
+  color: var(--zt-text);
+}
+
+.count {
+  font-size: 13px;
+  color: var(--zt-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hint {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  color: var(--zt-muted);
+}
+
+.examples,
+.locked {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.examples {
+  margin-bottom: 14px;
+}
+
+.example {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0 14px;
+  border-top: 1px solid var(--zt-divider);
+}
+
+.exampleHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.stage {
+  width: 130px;
+}
+
+.locked {
+  margin-top: 8px;
+  border-radius: 8px;
+  background: var(--zt-surface-2);
+  border: 1px solid var(--zt-divider);
+}
+
+.locked li {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  font-size: 14px;
+  color: var(--zt-text-2);
+}
+
+.locked li + li {
+  border-top: 1px solid var(--zt-divider);
+}
+
+.lockedStage {
+  font-size: 12.5px;
+  color: var(--zt-muted);
+}
+
+.lockedReply {
+  color: var(--zt-accent-strong);
+}

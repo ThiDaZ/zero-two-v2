@@ -1,5 +1,5 @@
 import { listEnv, optionalEnv, requireEnv } from "@zt/config";
-import { stageFor, type AwayNews, type ChatContext, type LoreContext, type LoreEmbedder, type PeopleContext } from "@zt/core";
+import { stageFor, type AwayNews, type ChatContext, type LoreContext, type LoreEmbedder, type PeopleContext, type PersonaContent } from "@zt/core";
 import { buildPrompt, safetyFor, type Touches } from "./prompt";
 import { parseModelOutput, type ParsedReply } from "./parse";
 import { createLoreEmbedder } from "./providers/embedder";
@@ -9,7 +9,7 @@ import type { GenerateOptions, ImageInput, OnAiCall, TextProvider } from "./prov
 export { buildPrompt, safetyFor, type Touches } from "./prompt";
 export { detectSafetyFlags, type SafetyFlags } from "./safety";
 export { parseModelOutput, DISCORD_REPLY_MAX, type ParsedReply } from "./parse";
-export { CHARACTER_NAME } from "./persona/zero-two";
+export { BUILT_IN_PERSONA, CHARACTER_NAME, SAFETY_EXAMPLES } from "./persona/zero-two";
 export { ZERO_TWO_LORE, type LoreSeed } from "./lore/zero-two";
 export type { AiCallRecord, GenerateOptions, ImageInput, OnAiCall, TextProvider } from "./providers/types";
 export { NoAllowedModelError } from "./providers/types";
@@ -60,6 +60,8 @@ export interface GenerateReplyInput {
   skippedImages?: number;
   /** Little life touches for this reply. Left out when someone is in distress. */
   touches?: Touches;
+  /** The persona published in the admin. Omit for the built-in one. */
+  persona?: PersonaContent;
 }
 
 export async function generateReply(input: GenerateReplyInput): Promise<ParsedReply> {
@@ -72,6 +74,7 @@ export async function generateReply(input: GenerateReplyInput): Promise<ParsedRe
   const prompt = buildPrompt({
     safety,
     touches,
+    persona: input.persona,
     speakerName: input.speakerName,
     stage: stageFor(user.affection),
     score: user.affection,

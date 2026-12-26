@@ -13,6 +13,7 @@ import { createMessageHandler } from "./events/messageCreate";
 import { startHealthServer } from "./health";
 import { acquireBotLease, type HeldLease } from "./lease";
 import { startLoreIndexer } from "./lore";
+import { startPersonaJobs } from "./persona";
 import { startBirthdays } from "./touches";
 
 const client = new Client({
@@ -47,6 +48,7 @@ client.once(Events.ClientReady, (c) => {
   if (env.isPrimary) startBroadcasts(c);
   else console.log("[bot] local copy: release notes, announcements and birthday posts are left to production (BOT_PRIMARY=true turns them on)");
   if (embedder) startLoreIndexer(embedder);
+  startPersonaJobs();
   void prune();
   setInterval(prune, DAY_MS).unref();
 });

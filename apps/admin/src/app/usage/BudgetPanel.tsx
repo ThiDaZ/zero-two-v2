@@ -181,7 +181,7 @@ export function BudgetPanel({ status, byServer }: { status: BudgetStatus; byServ
                 {s.kind === "server" && s.guildId ? (
                   <Link href={`/servers/${s.guildId}`}>{s.guildName ?? s.guildId}</Link>
                 ) : (
-                  <span className={styles.muted}>{s.kind === "dm" ? "DMs" : "Not linked (older calls)"}</span>
+                  <span className={styles.muted}>{s.kind === "dm" ? "DMs" : "Not linked (persona tests, older calls)"}</span>
                 )}
                 <span>{formatUsd(s.usd)}</span>
               </li>
