@@ -119,7 +119,7 @@ export interface PeopleContext {
 
 /**
  * Other members of THIS server that the message talks about. Never looks outside
- * the given guild; returns nothing for DMs (no guildId).
+ * the given guild (their facts and her feelings neither); returns nothing for DMs (no guildId).
  */
 export async function getMentionedPeople(
   db: Db,
@@ -135,6 +135,7 @@ export async function getMentionedPeople(
       globalName: users.displayName,
       username: users.username,
       affection: users.affection,
+      minorAt: users.minorAt,
     })
     .from(guildMembers)
     .innerJoin(users, eq(users.id, guildMembers.userId))
@@ -153,18 +154,20 @@ export async function getMentionedPeople(
     ? await db
         .select({ userId: memories.userId, kind: memories.kind, content: memories.content })
         .from(memories)
-        .where(inArray(memories.userId, ids))
+        .where(and(inArray(memories.userId, ids), eq(memories.guildId, input.guildId)))
         .orderBy(desc(memories.createdAt), desc(memories.id))
     : [];
+  // Nobody gets details about someone under 18, however much she likes the asker.
+  const shareable = ids.filter((id) => !rows.find((r) => r.userId === id)!.minorAt);
   const pick = (id: string, kind: "fact" | "impression", n: number) =>
-    memoryRows.filter((m) => m.userId === id && m.kind === kind).slice(0, n).map((m) => m.content);
+    memoryRows.filter((m) => m.userId === id && m.kind === kind && shareable.includes(id)).slice(0, n).map((m) => m.content);
 
   const people = ids.map((id) => {
     const r = rows.find((x) => x.userId === id)!;
     return {
       userId: id,
       name: r.serverName ?? r.globalName ?? r.username,
-      stage: stageFor(r.affection),
+      stage: stageFor(r.affection, !!r.minorAt),
       score: r.affection,
       facts: pick(id, "fact", FACTS_PER_PERSON),
       impressions: pick(id, "impression", IMPRESSIONS_PER_PERSON),
@@ -215,6 +218,7 @@ export async function getAwayNews(
       globalName: users.displayName,
       username: users.username,
       affection: users.affection,
+      minorAt: users.minorAt,
     })
     .from(memberMentions)
     .innerJoin(users, eq(users.id, memberMentions.byUserId))
@@ -235,7 +239,7 @@ export async function getAwayNews(
   const impressionRows = await db
     .select({ userId: memories.userId, content: memories.content })
     .from(memories)
-    .where(and(inArray(memories.userId, askerIds), eq(memories.kind, "impression")))
+    .where(and(inArray(memories.userId, askerIds), eq(memories.kind, "impression"), eq(memories.guildId, input.guildId)))
     .orderBy(desc(memories.createdAt), desc(memories.id));
 
   const items = askerIds.map((askerId) => {
@@ -244,7 +248,7 @@ export async function getAwayNews(
     return {
       askerId,
       askerName: r.serverName ?? r.globalName ?? r.username,
-      stage: stageFor(r.affection),
+      stage: stageFor(r.affection, !!r.minorAt),
       score: r.affection,
       impressions: impressionRows.filter((i) => i.userId === askerId).slice(0, IMPRESSIONS_PER_PERSON).map((i) => i.content),
       snippets: mine.slice(0, SNIPPETS_PER_ASKER).reverse().map((m) => m.snippet),

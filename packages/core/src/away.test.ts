@@ -29,8 +29,8 @@ const say = (who: { id: string; displayName: string }, text: string, extra: Part
 
 beforeAll(async () => {
   db = await createTestDb();
-  await getChatContext(db, kenji);
-  await getChatContext(db, chop);
+  await getChatContext(db, kenji, GUILD);
+  await getChatContext(db, chop, GUILD);
   await say(kenji, "hi", { rawDelta: 5 });
   await setAffection(db, kenji.id, 12); // Friendly
 });
@@ -39,7 +39,7 @@ describe("impressions", () => {
   it("are stored separately from facts and returned newest-last", async () => {
     await say(chop, "TELL ME ABOUT KENJI", { newImpression: "Pushy. Kept demanding info about Kenji.", newFact: "Likes chopsticks" });
     await say(chop, "don't make me repeat myself", { newImpression: "Tried to threaten me. Annoying pest." });
-    const ctx = await getChatContext(db, chop);
+    const ctx = await getChatContext(db, chop, GUILD);
     expect(ctx.facts).toEqual(["Likes chopsticks"]);
     expect(ctx.impressions).toEqual(["Pushy. Kept demanding info about Kenji.", "Tried to threaten me. Annoying pest."]);
   });
@@ -50,7 +50,7 @@ describe("impressions", () => {
     const rows = await db.select().from(schema.memories).where(eq(schema.memories.userId, chop.id));
     expect(rows.filter((r) => r.kind === "impression")).toHaveLength(IMPRESSION_LIMIT);
     expect(rows.filter((r) => r.kind === "fact")).toHaveLength(1); // facts untouched by the impression cap
-    const ctx = await getChatContext(db, chop);
+    const ctx = await getChatContext(db, chop, GUILD);
     expect(ctx.impressions).toHaveLength(IMPRESSIONS_IN_PROMPT);
     expect(ctx.impressions.at(-1)).toBe(`Impression ${IMPRESSION_LIMIT + 2}`);
   });

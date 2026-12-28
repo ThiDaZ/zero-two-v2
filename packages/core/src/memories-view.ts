@@ -37,7 +37,7 @@ function clip(text: string, max: number): string {
 /** The numbered list, grouped under a heading per kind. `escape` neutralises Discord formatting. */
 export function memoryListText(items: NumberedMemory[], escape: (text: string) => string = (t) => t): string {
   const groups = (["fact", "impression"] as const).flatMap((kind) => {
-    const lines = items.filter((m) => m.kind === kind).map((m) => `${m.n}\\. ${escape(m.content)}`);
+    const lines = items.filter((m) => m.kind === kind).map((m) => `${m.n}\\. ${escape(m.content)} · *${escape(m.place)}*`);
     return lines.length ? [[HEADINGS[kind], ...lines].join("\n")] : [];
   });
   return clip(groups.join("\n\n"), DESCRIPTION_MAX);

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createTestDb } from "./test-db";
 import { type Db } from "@zt/db";
-import { forgetUser, getChatContext, recordExchange, setAffection } from "./memory";
+import { forgetUser, getChatContext, recordExchange, setAffection, setMinor } from "./memory";
 import { getMentionedPeople, matchMentionedMembers, withinOneEdit } from "./people";
 
 describe("matchMentionedMembers (pure)", () => {
@@ -61,12 +61,12 @@ describe("getMentionedPeople (DB, server-scoped)", () => {
   beforeAll(async () => {
     db = await createTestDb();
 
-    await getChatContext(db, daniel);
+    await getChatContext(db, daniel, GUILD);
     await recordExchange(db, {
       userId: daniel.id, guildId: GUILD, channelId: "c", userText: "I made honey toast", replyText: "Mine!",
       rawDelta: 5, newFact: "Makes honey toast", guildDisplayName: "Daniel",
     });
-    await getChatContext(db, alt);
+    await getChatContext(db, alt, GUILD);
   });
 
   const ask = (guildId: string | null, askerScore: number, text = "do you know daniel?") =>
@@ -104,6 +104,19 @@ describe("getMentionedPeople (DB, server-scoped)", () => {
   it("stage reflects current affection", async () => {
     await setAffection(db, daniel.id, 90);
     expect((await ask(GUILD, 20)).people[0]!.stage.id).toBe("darling");
+  });
+
+  it("facts and feelings from a DM or another server stay out", async () => {
+    for (const guildId of [null, OTHER_GUILD]) {
+      await recordExchange(db, { userId: daniel.id, guildId, channelId: "c", userText: "x", replyText: "y", rawDelta: 0, newFact: "Got fired", newImpression: "Sad today." });
+    }
+    expect((await ask(GUILD, 50)).people[0]).toMatchObject({ facts: ["Makes honey toast"], impressions: [] });
+  });
+
+  it("shares no details about someone under 18, and no Darling", async () => {
+    await setMinor(db, daniel.id, true);
+    expect((await ask(GUILD, 100)).people[0]).toMatchObject({ facts: [], impressions: [], stage: { label: "Best friend" } });
+    await setMinor(db, daniel.id, false);
   });
 
   it("/forget removes them from what others can learn", async () => {
