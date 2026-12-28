@@ -8,6 +8,7 @@ import {
   getDmsEnabled,
   getMentionedPeople,
   getReplySettings,
+  noteAge,
   pickImages,
   recordExchange,
   shouldReply,
@@ -145,11 +146,9 @@ export function createMessageHandler(client: Client, provider: TextProvider, emb
     try {
       const db = getDb();
       const speakerName = message.member?.displayName ?? message.author.globalName ?? message.author.username;
-      const context = await getChatContext(db, {
-        id: userId,
-        username: message.author.username,
-        displayName: message.author.globalName,
-      });
+      const who = { id: userId, username: message.author.username, displayName: message.author.globalName };
+      const context = await getChatContext(db, who, message.guildId);
+      await noteAge(db, context, text);
 
       // Other members of THIS server the message talks about (@mentions or names),
       // anyone who asked about the speaker while they were away, and matching lore.
@@ -192,7 +191,7 @@ export function createMessageHandler(client: Client, provider: TextProvider, emb
       });
 
       // Preview the stage change (pure) so we can send first and only save what the user actually saw.
-      const preview = applyDelta(context.user.affection, result.delta);
+      const preview = applyDelta(context.user.affection, result.delta, !!context.user.minorAt);
       const stageNote = preview.stageChanged
         ? `\n-# ${preview.stageAfter.emoji} Zero Two now sees you as **${preview.stageAfter.label}**`
         : "";
