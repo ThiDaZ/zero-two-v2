@@ -17,7 +17,7 @@
     "@zt/config": "workspace:*",
     "@zt/core": "workspace:*",
     "@zt/db": "workspace:*",
-    "antd": "^6.7.4",
+    "antd": "^6.7.5",
     "dayjs": "^1.11.23",
     "next": "^16.5.3",
     "react": "^19.3.1",
