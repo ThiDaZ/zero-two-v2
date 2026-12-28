@@ -75,6 +75,7 @@ For design questions, answer with a **comparison table and one recommendation**,
 ## Bot and AI rules
 - **Every Discord send uses `allowedMentions: { parse: [] }`**, announcements included. Nobody gets pinged.
 - **Privacy:** memory and the relationship are global per user, but never reveal what someone said in one server or a DM to another server, and only share other members' facts within that server, under the existing rules (`packages/core/src/people.ts`). Image data is never stored.
+- **Nothing in the bot polls the database in production**, because Neon's free plan allows about 400 awake hours a month and one query every 5 minutes keeps it awake. Background work goes through `addJob` (`apps/bot/src/background.ts`), and an admin action that leaves work for the bot calls `wakeBot()`. Chat she doesn't answer must not query.
 - **Fail open on limits:** quota and budget checks protect cost, not security. If a check errors, she still replies. A budget cap switches her to free models instead of refusing.
 - Errors she shows members are in character, never stack traces.
 - **Dialogue examples and lore must be original.** No quotes or scripts from the anime or manga. Committed images must be synthetic (no copyrighted memes, real people or explicit content), because the repo is public.

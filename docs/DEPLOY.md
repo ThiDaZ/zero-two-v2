@@ -97,7 +97,8 @@ Notes:
 
 | Symptom | Check |
 |---|---|
-| Bot never says `logged in` | Render logs. `waiting to take over…` means another instance (your laptop, an old worker) holds the lease; stop it. If it crashed, the lease frees itself after 45s. |
+| Bot never says `logged in` | Render logs. `waiting to take over…` means another instance (your laptop, an old worker) holds the lease; stop it. If she crashed on Render, the new one takes over within about 3 minutes. If the holder was somewhere else, stop it there. |
+| Neon runs out of compute hours | The free plan has 100 CU-hours a month (about 400 hours awake) and then stops the database until the next period. In production the bot lets it sleep. A **local** bot (`pnpm dev`) polls and keeps it awake, so stop it when you're done. An open Usage page does too. Check Neon → Monitoring. |
 | She goes offline for a while | UptimeRobot monitor paused, or the wrong URL? It must hit `/health` on the Render URL every 5 min. Check the free hours in Render → Billing. |
 | Render deploy fails with "no open ports" | The service isn't getting `PORT`. It must be a **web** service (not a worker) on this setup. |
 | She replies twice | Two different apps/tokens can't cause this; two processes with the *same* token can't both connect. Check nothing old (e.g. an earlier host) still runs v1 code without the lease. |
