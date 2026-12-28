@@ -255,6 +255,10 @@ export const guilds = pgTable("guilds", {
   settingsUpdatedAt: timestamp("settings_updated_at", { withTimezone: true }),
   /** Where announcements (maintenance, updates) are posted. Null = this server gets none. */
   announceChannelId: text("announce_channel_id"),
+  /** Members with this role may use `/zerotwo` without Manage Server. Null = nobody extra. */
+  managerRoleId: text("manager_role_id"),
+  /** When she posted her welcome message. Null = not yet. */
+  welcomedAt: timestamp("welcomed_at", { withTimezone: true }),
 });
 
 export type Guild = typeof guilds.$inferSelect;
