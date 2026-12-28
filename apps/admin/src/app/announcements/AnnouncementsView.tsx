@@ -139,7 +139,7 @@ export function AnnouncementsView({
               New announcement
               <HelpTip
                 label="New announcement"
-                title="The admin saves it and the bot posts it (it checks every 15 seconds). Servers without an announcements channel are skipped. @everyone and other mentions never ping."
+                title="The admin saves it and the bot posts it (usually within a few seconds). Servers without an announcements channel are skipped. @everyone and other mentions never ping."
               />
             </>
           }

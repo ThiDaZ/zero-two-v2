@@ -15,6 +15,7 @@ import {
 } from "@zt/core";
 import { getDb } from "@zt/db";
 import { SESSION_EXPIRED, hasRole } from "./guard";
+import { wakeBot } from "./wakeBot";
 
 export type AnnounceResult = { ok: true; id?: number } | { ok: false; error: string };
 
@@ -37,6 +38,7 @@ export async function createAnnouncementAction(raw: unknown, replacesDraftId?: n
     if (!(await cancelAnnouncement(db, replacesDraftId))) return { ok: false, error: "That draft was already sent or discarded. Refresh the page." };
   }
   const id = await createAnnouncement(db, v.value);
+  wakeBot();
   revalidatePath("/announcements");
   return { ok: true, id };
 }
@@ -53,6 +55,7 @@ export async function sendDraftAction(id: number): Promise<AnnounceResult> {
   if (!(await hasRole("owner"))) return { ok: false, error: SESSION_EXPIRED };
   if (!validId(id)) return { ok: false, error: "Invalid announcement" };
   const ok = await sendDraft(getDb(), id);
+  if (ok) wakeBot();
   revalidatePath("/announcements");
   return ok ? { ok: true } : { ok: false, error: "That draft was already sent or discarded." };
 }
