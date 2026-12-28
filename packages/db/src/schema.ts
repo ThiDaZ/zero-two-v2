@@ -11,6 +11,8 @@ export const users = pgTable("users", {
   affection: integer("affection").notNull().default(0), // -100..100
   messageCount: integer("message_count").notNull().default(0),
   lastInteractionAt: timestamp("last_interaction_at", { withTimezone: true }),
+  /** When they said they're under 18. Kept until the admin clears it, also through `/forget`. */
+  minorAt: timestamp("minor_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
@@ -40,7 +42,7 @@ export const messages = pgTable(
 );
 
 /**
- * What she remembers about a user.
+ * What she remembers about a user. Only used in the place it was said.
  * - fact: something they told her about themselves ("Has a cat named Mochi").
  * - impression: her own first-person feeling about them ("Pushy. Tried to scare me.").
  */
@@ -54,6 +56,8 @@ export const memories = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     kind: memoryKind("kind").notNull().default("fact"),
+    /** The server it was said in. Null = a DM. */
+    guildId: text("guild_id"),
     content: text("content").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
