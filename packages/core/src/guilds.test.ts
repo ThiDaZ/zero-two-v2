@@ -13,6 +13,7 @@ import {
   setDmsEnabled,
   syncGuild,
   updateGuildSettings,
+  warmGuildCache,
   type GuildInfo,
 } from "./guilds";
 import { recordExchange, upsertUser } from "./memory";
@@ -71,6 +72,15 @@ describe("guilds DB", () => {
     await db.update(guilds).set({ replyMode: "off" }); // behind the cache's back
     expect((await getReplySettings(db, "11111", t + 1000)).replyMode).toBe("channels_only");
     expect((await getReplySettings(db, "11111", t + 31_000)).replyMode).toBe("off");
+  });
+
+  it("a warmed cache answers without the database, as long as allowed", async () => {
+    clearGuildCache();
+    await warmGuildCache(db, 1000);
+    const broken = null as unknown as Db; // would throw if used
+    expect(await getReplySettings(broken, "22222", 10 * 3_600_000, Infinity)).toMatchObject({ replyMode: "off" }); // set by the test above
+    await expect(getReplySettings(broken, "22222", 10 * 3_600_000)).rejects.toThrow();
+    clearGuildCache();
   });
 
   it("left / rejoined / removed while offline", async () => {

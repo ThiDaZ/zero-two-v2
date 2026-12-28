@@ -85,10 +85,10 @@ const CACHE_MS = 30_000;
 const guildCache = new Map<string, { at: number; value: ReplySettings }>();
 let botCache: { at: number; dmsEnabled: boolean } | null = null;
 
-/** Reply settings for a server; defaults if it isn't synced yet. Admin edits apply within ~30s. */
-export async function getReplySettings(db: Db, guildId: string, now = Date.now()): Promise<ReplySettings> {
+/** Reply settings for a server; defaults if it isn't synced yet. `maxAgeMs`: how old a cached copy may be. */
+export async function getReplySettings(db: Db, guildId: string, now = Date.now(), maxAgeMs = CACHE_MS): Promise<ReplySettings> {
   const hit = guildCache.get(guildId);
-  if (hit && now - hit.at < CACHE_MS) return hit.value;
+  if (hit && now - hit.at < maxAgeMs) return hit.value;
   const [row] = await db
     .select(settingsColumns)
     .from(guilds)
@@ -96,6 +96,12 @@ export async function getReplySettings(db: Db, guildId: string, now = Date.now()
   const value = row ?? DEFAULT_REPLY_SETTINGS;
   guildCache.set(guildId, { at: now, value });
   return value;
+}
+
+/** Load every server's settings in one query, so chat she doesn't answer never needs the database. */
+export async function warmGuildCache(db: Db, now = Date.now()): Promise<void> {
+  const rows = await db.select({ id: guilds.id, settings: settingsColumns }).from(guilds).where(isNull(guilds.leftAt));
+  for (const r of rows) guildCache.set(r.id, { at: now, value: r.settings });
 }
 
 export function clearGuildCache(guildId?: string): void {

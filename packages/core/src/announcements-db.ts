@@ -126,6 +126,17 @@ export async function claimDueAnnouncements(db: Db, now = new Date()): Promise<A
   return db.select().from(announcements).where(eq(announcements.status, "sending")).orderBy(announcements.sendAt);
 }
 
+/** When the next scheduled one is due, or null. */
+export async function nextAnnouncementAt(db: Db): Promise<Date | null> {
+  const [row] = await db
+    .select({ sendAt: announcements.sendAt })
+    .from(announcements)
+    .where(eq(announcements.status, "scheduled"))
+    .orderBy(announcements.sendAt)
+    .limit(1);
+  return row?.sendAt ?? null;
+}
+
 export interface AnnouncementTarget {
   guildId: string;
   guildName: string;

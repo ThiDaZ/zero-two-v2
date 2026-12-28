@@ -5,6 +5,7 @@ import {
   announcementTargets,
   cancelAnnouncement,
   claimDueAnnouncements,
+  nextAnnouncementAt,
   createAnnouncement,
   createReleaseAnnouncement,
   deliveredGuildIds,
@@ -47,12 +48,14 @@ describe("announcements DB", () => {
   it("scheduled ones wait; due ones are claimed once; cancel only before sending", async () => {
     const later = await createAnnouncement(db, input({ sendAt: t(30) }), t(0));
     const now = await createAnnouncement(db, input(), t(0));
+    expect(await nextAnnouncementAt(db)).toEqual(t(0));
     expect((await claimDueAnnouncements(db, t(1))).map((a) => a.id)).toEqual([now]);
     expect(await cancelAnnouncement(db, now)).toBe(false); // already sending
     expect(await cancelAnnouncement(db, later)).toBe(true);
     expect((await claimDueAnnouncements(db, t(31))).map((a) => a.id)).toEqual([now]); // cancelled never sends; `now` resumes
     await finishAnnouncement(db, now, "abc", t(2));
     expect(await claimDueAnnouncements(db, t(32))).toEqual([]);
+    expect(await nextAnnouncementAt(db)).toBeNull();
   });
 
   it("deliveries: recorded per server, resumed runs skip them, list shows counts", async () => {
