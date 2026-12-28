@@ -14,7 +14,9 @@ import { startHealthServer } from "./health";
 import { acquireBotLease, type HeldLease } from "./lease";
 import { startLoreIndexer } from "./lore";
 import { startPersonaJobs } from "./persona";
+import { runSetup } from "./setup";
 import { startBirthdays } from "./touches";
+import { SETUP_BUTTON_ID } from "./welcome";
 
 const client = new Client({
   intents: [
@@ -65,13 +67,17 @@ registerGuildSync(client);
 client.on(Events.MessageCreate, createMessageHandler(client, provider, embedder));
 
 client.on(Events.InteractionCreate, async (interaction) => {
-  if (!interaction.isChatInputCommand()) return;
-  const command = commandMap.get(interaction.commandName);
-  if (!command) return;
+  const setup = interaction.isButton() && interaction.customId === SETUP_BUTTON_ID;
+  // Other clicks belong to an open menu, which collects them itself.
+  if (!setup && !interaction.isChatInputCommand()) return;
   try {
-    await command.execute(interaction);
+    if (interaction.isButton()) {
+      if (interaction.guildId) await runSetup(interaction, interaction.guildId);
+    } else {
+      await commandMap.get(interaction.commandName)?.execute(interaction);
+    }
   } catch (err) {
-    console.error(`[command:${interaction.commandName}]`, err);
+    console.error(`[command:${interaction.isButton() ? "setup button" : interaction.commandName}]`, err);
     const msg = { content: "Something broke. Boring... try again later.", flags: MessageFlags.Ephemeral } as const;
     if (interaction.replied || interaction.deferred) await interaction.followUp(msg).catch(() => {});
     else await interaction.reply(msg).catch(() => {});
