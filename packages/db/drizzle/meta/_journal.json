@@ -127,6 +127,13 @@
       "when": 1798131378069,
       "tag": "0017_life_touches",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798291113498,
+      "tag": "0018_persona_editor",
+      "breakpoints": true
     }
   ]
 }

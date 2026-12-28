@@ -260,6 +260,64 @@ export const guilds = pgTable("guilds", {
 export type Guild = typeof guilds.$inferSelect;
 export type NewGuild = typeof guilds.$inferInsert;
 
+/** The editable part of her persona. Rules, safety and the output format stay in code (packages/ai). */
+export interface PersonaContent {
+  /** WHO YOU ARE */
+  identity: string;
+  /** HOW YOU TALK */
+  voice: string;
+  examples: { stage: string; user: string; reply: string }[];
+}
+
+/** Every persona that went live from the admin. Never edited, so going back is always possible. */
+export const personaVersions = pgTable("persona_versions", {
+  id: serial("id").primaryKey(),
+  content: jsonb("content").$type<PersonaContent>().notNull(),
+  /** What changed, in the owner's words. */
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** The one draft being edited (a single row, id = 1). */
+export const personaDraft = pgTable(
+  "persona_draft",
+  {
+    id: smallint("id").primaryKey().default(1),
+    content: jsonb("content").$type<PersonaContent>().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("persona_draft_single_row", sql`${t.id} = 1`)],
+);
+
+export const personaJobKind = pgEnum("persona_job_kind", ["check", "chat"]);
+export const personaJobStatus = pgEnum("persona_job_status", ["queued", "running", "done", "failed", "cancelled"]);
+
+/** Work the admin asks the bot to do with a persona (the bot has the AI key): a safety check or one test reply. */
+export const personaJobs = pgTable(
+  "persona_jobs",
+  {
+    id: serial("id").primaryKey(),
+    kind: personaJobKind("kind").notNull(),
+    status: personaJobStatus("status").notNull().default("queued"),
+    /** The persona to use, copied when asked, so later edits can't slip in. */
+    content: jsonb("content").$type<PersonaContent>().notNull(),
+    input: jsonb("input"),
+    result: jsonb("result"),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Touched while the bot works on it; when it goes quiet, the bot stopped. */
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("persona_jobs_status_idx").on(t.status, t.kind),
+    // One check at a time: they share the free AI quota with live chat.
+    uniqueIndex("persona_jobs_one_check_idx").on(t.kind).where(sql`${t.kind} = 'check' and ${t.status} in ('queued', 'running')`),
+  ],
+);
+
+export type PersonaVersion = typeof personaVersions.$inferSelect;
+export type PersonaJob = typeof personaJobs.$inferSelect;
+
 /** Global bot settings (a single row, id = 1). */
 export const releaseNotesMode = pgEnum("release_notes_mode", ["off", "draft", "post"]);
 
@@ -273,6 +331,8 @@ export const botSettings = pgTable(
     /** Estimated spend caps in USD (paid rates). Over a cap she only uses free models. Null = no cap. */
     budgetHourlyUsd: doublePrecision("budget_hourly_usd").default(0.1),
     budgetDailyUsd: doublePrecision("budget_daily_usd").default(1),
+    /** The persona she uses. Null = the built-in one in packages/ai. */
+    personaVersionId: integer("persona_version_id").references(() => personaVersions.id, { onDelete: "set null" }),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check("bot_settings_single_row", sql`${t.id} = 1`)],

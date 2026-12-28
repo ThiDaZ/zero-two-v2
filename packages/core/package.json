@@ -12,6 +12,7 @@
     "./changelog": "./src/changelog.ts",
     "./quota": "./src/quota.ts",
     "./budget": "./src/budget.ts",
+    "./persona": "./src/persona.ts",
     "./admin-session": "./src/admin-session.ts"
   },
   "scripts": {

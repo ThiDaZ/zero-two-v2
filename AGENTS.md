@@ -78,6 +78,7 @@ For design questions, answer with a **comparison table and one recommendation**,
 - **Fail open on limits:** quota and budget checks protect cost, not security. If a check errors, she still replies. A budget cap switches her to free models instead of refusing.
 - Errors she shows members are in character, never stack traces.
 - **Dialogue examples and lore must be original.** No quotes or scripts from the anime or manga. Committed images must be synthetic (no copyrighted memes, real people or explicit content), because the repo is public.
+- The live persona may be a version published in the admin, not the code. `pnpm redteam` tests the built-in one; the admin's check (`PERSONA_CHECK` in `apps/bot/src/persona.ts`) runs a subset of the same cases, so a case with false alarms there blocks publishing.
 - After any prompt, persona, safety or model change: run the relevant `pnpm redteam` cases (add a case for the bug you fixed) and put the before/after pass count in the PR.
 
 ## Secrets

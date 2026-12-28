@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STAGES } from "@zt/core";
+import { validatePersona } from "@zt/core";
+import { BUILT_IN_PERSONA, SAFETY_EXAMPLES } from "./persona/zero-two";
 import { buildPrompt, type PromptInput } from "./prompt";
 
 const base: PromptInput = {
@@ -203,5 +205,24 @@ describe("buildPrompt: little touches", () => {
     expect(p).toContain("Today is Alt's birthday");
     expect(p).toContain("haven't talked for about 3 weeks");
     expect(buildPrompt({ ...base, touches: { daysAway: 95 } })).toContain("about 3 months");
+  });
+});
+
+describe("buildPrompt: persona from the admin", () => {
+  const custom = { identity: "- CUSTOM IDENTITY", voice: "- CUSTOM VOICE", examples: [{ stage: "close", user: "custom hello", reply: "custom reply" }] };
+
+  it("follows the same rules as an edited one", () => {
+    expect(validatePersona(BUILT_IN_PERSONA)).toEqual({ ok: true, value: BUILT_IN_PERSONA });
+  });
+  it("replaces only her identity, voice and examples", () => {
+    const p = buildPrompt({ ...base, persona: custom });
+    expect(p).toContain("WHO YOU ARE\n- CUSTOM IDENTITY\n\nHOW YOU TALK\n- CUSTOM VOICE");
+    expect(p).toContain("[close] User: custom hello\nZero Two: custom reply");
+    expect(p).not.toContain(BUILT_IN_PERSONA.identity);
+    const rest = (s: string) => s.slice(s.indexOf("RULES (never break these)"), s.indexOf("EXAMPLE EXCHANGES")) + s.slice(s.indexOf("=== YOUR RELATIONSHIP"));
+    expect(rest(p)).toBe(rest(buildPrompt(base)));
+  });
+  it("always keeps the safety examples", () => {
+    for (const e of SAFETY_EXAMPLES) expect(buildPrompt({ ...base, persona: custom })).toContain(e.reply);
   });
 });
