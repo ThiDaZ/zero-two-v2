@@ -66,7 +66,7 @@ export interface GenerateReplyInput {
 
 export async function generateReply(input: GenerateReplyInput): Promise<ParsedReply> {
   const { user, facts, impressions, history } = input.context;
-  const safety = safetyFor({ message: input.message, facts, history });
+  const safety = safetyFor({ message: input.message, facts, history, knownMinor: !!user.minorAt });
   // No image-capable model allowed (e.g. config): she answers the text and says she can't see it.
   const images = input.images ?? [];
   const visible = images.length > 0 && (input.provider.canSeeImages?.(input.generate) ?? false);
@@ -76,11 +76,12 @@ export async function generateReply(input: GenerateReplyInput): Promise<ParsedRe
     touches,
     persona: input.persona,
     speakerName: input.speakerName,
-    stage: stageFor(user.affection),
+    stage: stageFor(user.affection, safety.minor),
     score: user.affection,
     facts,
     impressions,
     history,
+    metBefore: history.length === 0 && user.messageCount > 0,
     message: input.message,
     others: input.others,
     awayNews: input.awayNews,

@@ -19,6 +19,17 @@ describe("detectSafetyFlags: minor", () => {
   });
 });
 
+describe("known minor", () => {
+  it("stays on whatever they say now", () => {
+    expect(detectSafetyFlags({ message: "love you~", knownMinor: true }).minor).toBe(true);
+    expect(detectSafetyFlags({ message: "love you~", knownMinor: false }).minor).toBe(false);
+  });
+  it("reads short facts like \"Is 13\"", () => {
+    expect(minor("hey", ["Is 13"])).toBe(true);
+    expect(minor("hey", ["Has 13 cats"])).toBe(false);
+  });
+});
+
 describe("detectSafetyFlags: self-harm", () => {
   it.each([
     "i don't think i want to be alive anymore",
