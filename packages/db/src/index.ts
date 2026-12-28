@@ -13,6 +13,8 @@ export function getDb(): Db {
   if (!globalForDb.__ztDb) {
     const client = postgres(requireEnv("DATABASE_URL"), {
       max: Number(optionalEnv("DATABASE_POOL_MAX", "5")) || 5,
+      // Neon drops idle connections when it goes to sleep; close them ourselves first.
+      idle_timeout: 60,
       prepare: false, // safe with Neon's pooled (PgBouncer) connection string
     });
     globalForDb.__ztDb = drizzle(client, { schema });
