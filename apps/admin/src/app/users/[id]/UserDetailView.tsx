@@ -1,16 +1,17 @@
 "use client";
 
 import { ArrowLeftOutlined, DeleteOutlined } from "@ant-design/icons";
-import { App, Button, Checkbox, Empty, Popconfirm, Slider, Typography } from "antd";
+import { App, Button, Checkbox, Empty, Popconfirm, Slider, Switch, Typography } from "antd";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { AFFECTION_MAX, AFFECTION_MIN, STAGES, stageFor, type StageId } from "@zt/core/relationship";
 import { AffectionBar, STAGE_COLORS, StageTag, signed } from "@/components/Affection";
+import { HelpTip } from "@/components/HelpTip";
 import { MemberAvatar } from "@/components/MemberAvatar";
 import { PageHeader, Section } from "@/components/Page";
 import { Time } from "@/components/Time";
 import { formatDay, formatTime } from "@/lib/format";
-import { deleteFactAction, forgetUserAction, setAffectionAction, type ActionResult } from "@/server/actions";
+import { deleteFactAction, forgetUserAction, setAffectionAction, setMinorAction, type ActionResult } from "@/server/actions";
 import type { UserDetail } from "@/server/queries";
 import styles from "./UserDetailView.module.css";
 
@@ -50,13 +51,24 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
       title: `Forget ${name}?`,
       content: (
         <div className={styles.confirm}>
-          <p>Deletes all chat history, remembered facts, her feelings and “talked about” logs for this member. This cannot be undone.</p>
+          <p>Deletes all chat history, remembered facts, her feelings and “talked about” logs for this member. The under-18 protection stays. This cannot be undone.</p>
           <Checkbox onChange={(e) => (reset = e.target.checked)}>Also reset affection to 0</Checkbox>
         </div>
       ),
       okText: "Forget",
       okButtonProps: { danger: true },
       onOk: () => run(() => forgetUserAction(user.id, reset), "Memory wiped"),
+    });
+  };
+
+  const confirmMinor = (on: boolean) => {
+    if (on) return run(() => setMinorAction(user.id, true), "Protection on. It applies from her next reply.");
+    modal.confirm({
+      title: "Turn off the under-18 protection?",
+      content: `Only do this if you're sure ${name} is an adult. She may flirt with them again from her next reply. It turns back on if they say they're under 18.`,
+      okText: "Turn off",
+      okButtonProps: { danger: true },
+      onOk: () => run(() => setMinorAction(user.id, false), "Protection off. It applies from her next reply."),
     });
   };
 
@@ -120,7 +132,15 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
       <div className={styles.grid}>
         <div className={styles.main}>
           <Section
-            title="What she remembers"
+            title={
+              <>
+                What she remembers
+                <HelpTip
+                  label="What she remembers"
+                  title="The name after each one is where it was said. She only uses it there: nothing from a DM or another server comes up. Only the affection score is shared everywhere."
+                />
+              </>
+            }
             extra={facts.length ? `${facts.length - impressions} facts · ${impressions} feelings` : undefined}
           >
             {memories.length === 0 ? (
@@ -132,7 +152,9 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
                     <span className={f.kind === "impression" ? styles.kindFeeling : styles.kindFact}>
                       {f.kind === "impression" ? "Feeling" : "Fact"}
                     </span>
-                    <span className={f.kind === "impression" ? styles.feeling : undefined}>{f.content}</span>
+                    <span className={f.kind === "impression" ? styles.feeling : undefined}>
+                      {f.content} <span className={styles.place}>{f.place}</span>
+                    </span>
                     <Popconfirm
                       title="Delete this memory?"
                       okText="Delete"
@@ -185,6 +207,31 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
               <Button type="primary" disabled={score === user.affection} loading={pending} onClick={confirmScore}>
                 Save
               </Button>
+            </div>
+          </Section>
+
+          <Section
+            title={
+              <>
+                Under 18
+                <HelpTip
+                  label="Under 18"
+                  title="Turns on by itself when they say they're under 18, and stays on, even after /forget. She never flirts with them, the top stages become Good friend and Best friend, and she shares no details about them with other members."
+                />
+              </>
+            }
+          >
+            <div className={styles.minor}>
+              <span>
+                {user.minorAt ? (
+                  <>
+                    Protected, set <Time value={user.minorAt} />
+                  </>
+                ) : (
+                  "They haven’t said so"
+                )}
+              </span>
+              <Switch checked={!!user.minorAt} loading={pending} onChange={confirmMinor} aria-label="Under-18 protection" />
             </div>
           </Section>
 
@@ -265,14 +312,17 @@ function Conversation({ messages, name }: { messages: UserDetail["messages"]; na
 
   let lastDay = "";
   let lastRole = "";
+  let lastPlace = "";
   return (
     <div ref={box} className={styles.chat}>
       {messages.map((m) => {
         const day = formatDay(m.createdAt);
         const newDay = day !== lastDay;
-        const showName = newDay || m.role !== lastRole;
+        const newPlace = m.place !== lastPlace;
+        const showName = newDay || newPlace || m.role !== lastRole;
         lastDay = day;
         lastRole = m.role;
+        lastPlace = m.place;
         const mine = m.role === "assistant";
         return (
           <div key={m.id}>
@@ -282,7 +332,7 @@ function Conversation({ messages, name }: { messages: UserDetail["messages"]; na
               </div>
             )}
             <div className={`${styles.msg} ${mine ? styles.her : styles.them}`}>
-              {showName && <span className={styles.sender}>{mine ? "Zero Two" : name}</span>}
+              {showName && <span className={styles.sender}>{mine ? "Zero Two" : name}{newPlace || newDay ? ` · ${m.place}` : ""}</span>}
               <div className={styles.bubble}>{m.content}</div>
               <time className={styles.time} dateTime={new Date(m.createdAt).toISOString()} suppressHydrationWarning>
                 {formatTime(m.createdAt)}

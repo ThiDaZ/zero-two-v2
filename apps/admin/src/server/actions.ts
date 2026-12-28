@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { AFFECTION_MAX, AFFECTION_MIN, deleteMemories, forgetUser, setAffection } from "@zt/core";
+import { AFFECTION_MAX, AFFECTION_MIN, deleteMemories, forgetUser, setAffection, setMinor } from "@zt/core";
 import { getDb } from "@zt/db";
 import { SESSION_EXPIRED, hasRole } from "./guard";
 
@@ -33,6 +33,14 @@ export async function forgetUserAction(userId: string, resetAffection: boolean):
   if (!(await hasRole("owner"))) return fail(SESSION_EXPIRED);
   if (!SNOWFLAKE.test(userId)) return fail("Invalid user id");
   await forgetUser(getDb(), userId, { resetAffection: resetAffection === true });
+  refresh(userId);
+  return { ok: true };
+}
+
+export async function setMinorAction(userId: string, minor: boolean): Promise<ActionResult> {
+  if (!(await hasRole("owner"))) return fail(SESSION_EXPIRED);
+  if (!SNOWFLAKE.test(userId)) return fail("Invalid user id");
+  await setMinor(getDb(), userId, minor === true);
   refresh(userId);
   return { ok: true };
 }
