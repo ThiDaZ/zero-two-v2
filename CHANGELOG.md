@@ -7,6 +7,14 @@ How to write a release:
 - Body: short and friendly, written for Discord members (not for developers). Discord formatting works. Max 1600 characters.
 - Anything inside `<!-- … -->` stays here and is never posted.
 
+## 0.10.0 - I can keep a secret
+- What you tell me in a DM stays in our DMs, and what you tell me in one server stays in that server. How much I like you comes along everywhere, though~
+- So if I act clueless about something you told me somewhere else... that's me keeping your secret. You're welcome.
+- `/relationship` only shows your own score now. Curious about someone else's? Ask them.
+- `/memories` shows where you told me each thing.
+
+<!-- Dev notes: memories.guild_id + history filtered by place (migrations 0021, 0022 labels old rows from the message saved with them). Under 18 is remembered in users.minor_at, set from first-person statements or a saved fact, kept through /forget, cleared only in the admin; friend-only top stages; no details about minors to other members. /relationship no longer takes a user or creates rows. -->
+
 ## 0.9.0 - Show me around
 - Bringing me to a new server? I'll say hello and walk you through the setup: where I talk, where I post news, and a few extras.
 - Already have me? Use `/zerotwo setup` for the same short tour, any time.
