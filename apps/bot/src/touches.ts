@@ -16,6 +16,7 @@ import {
 import type { Touches } from "@zt/ai";
 import { getDb, type User } from "@zt/db";
 import { checkTarget } from "./announcer";
+import { addJob } from "./background";
 import { env } from "./env";
 
 const msg = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -113,13 +114,15 @@ export async function postBirthdays(client: Client<true>, now = new Date()): Pro
 }
 
 export function startBirthdays(client: Client<true>): void {
-  let busy = false;
-  const tick = async () => {
-    if (busy) return;
-    busy = true;
-    await postBirthdays(client).catch((err) => console.error("[birthdays] check failed:", msg(err)));
-    busy = false;
-  };
-  void tick();
-  setInterval(() => void tick(), POLL_MS).unref();
+  const go = addJob("birthdays", () => postBirthdays(client), POLL_MS);
+  if (!env.wakeUrl) return;
+  // Nothing polls, so watch the clock (no database) and post at the birthday hour.
+  let lastDay = "";
+  setInterval(() => {
+    const { year, month, day, hour } = localDay(new Date(), env.timeZone);
+    const today = `${year}-${month}-${day}`;
+    if (hour < BIRTHDAY_POST_HOUR || today === lastDay) return;
+    lastDay = today;
+    void go();
+  }, 60_000).unref();
 }
