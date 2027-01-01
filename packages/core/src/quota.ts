@@ -57,8 +57,8 @@ export function waitText(retryAt: Date, now = new Date()): string {
 }
 
 const MEMBER_LINES = [
-  "You've had me all to yourself for a while, Darling. Let me breathe. Come back in {wait}.",
-  "Mm, that's enough of me for now. I'll be all yours again in {wait}.",
+  "You've had me all to yourself for a while. Let me breathe. Come back in {wait}.",
+  "Mm, that's enough of me for now. Come find me again in {wait}.",
   "Greedy, aren't you? Give it {wait}, then we can keep going.",
 ];
 
