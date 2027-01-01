@@ -13,7 +13,8 @@
     "./quota": "./src/quota.ts",
     "./budget": "./src/budget.ts",
     "./persona": "./src/persona.ts",
-    "./admin-session": "./src/admin-session.ts"
+    "./admin-session": "./src/admin-session.ts",
+    "./test-db": "./src/test-db.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
