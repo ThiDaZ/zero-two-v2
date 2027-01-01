@@ -7,6 +7,13 @@ How to write a release:
 - Body: short and friendly, written for Discord members (not for developers). Discord formatting works. Max 1600 characters.
 - Anything inside `<!-- … -->` stays here and is never posted.
 
+## 0.10.1 - Fewer headaches
+- When my head hurts, I say it once and rest. No more repeating it at everyone.
+- If I answered you, I answered you. No more "my head hurts" right after a perfectly good reply.
+- I also find my words again faster when something goes wrong.
+
+<!-- Dev notes: broken or cut-off model JSON is salvaged instead of posted raw; retired models (404) and dropped connections fall back; failed saves are only logged, without message text (safeError); error notice once per channel per 5 min; cooldown counts after failures; "Darling" removed from notices anyone can get. First tests for apps/bot. No migration. -->
+
 ## 0.10.0 - I can keep a secret
 - What you tell me in a DM stays in our DMs, and what you tell me in one server stays in that server. How much I like you comes along everywhere, though~
 - So if I act clueless about something you told me somewhere else... that's me keeping your secret. You're welcome.
