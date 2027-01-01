@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Per-model scripted behaviour for the mocked Gemini client.
-type Step = "ok" | "busy" | "bad" | "empty";
+type Step = "ok" | "busy" | "bad" | "empty" | "gone" | "offline";
 let script: Record<string, Step[]> = {};
 const calls: string[] = [];
 const contents: unknown[] = [];
@@ -16,6 +16,8 @@ vi.mock("@google/genai", () => ({
         const step = script[model]?.shift() ?? "ok";
         if (step === "busy") throw new Error('ApiError: {"error":{"code":503,"status":"UNAVAILABLE"}}');
         if (step === "bad") throw new Error('ApiError: {"error":{"code":400,"status":"INVALID_ARGUMENT"}}');
+        if (step === "gone") throw new Error('ApiError: {"error":{"code":404,"message":"This model is no longer available.","status":"NOT_FOUND"}}');
+        if (step === "offline") throw new TypeError("fetch failed");
         const text = step === "empty" ? "" : `{"reply":"from ${model}"}`;
         return {
           candidates: [{ content: { parts: [{ text: "thinking...", thought: true }, { text }] } }],
@@ -67,6 +69,24 @@ describe("gemini provider fallback chain", () => {
     expect(calls).toEqual(["gemma"]);
   });
 
+  it("moves on from a retired model, and doesn't ask it again on every message", async () => {
+    script = { gemma: ["gone", "gone"] };
+    const p = make();
+    expect(await p.generate("1")).toBe('{"reply":"from lite-a"}');
+    expect(await p.generate("2")).toBe('{"reply":"from lite-a"}');
+    expect(calls).toEqual(["gemma", "lite-a", "lite-a"]);
+  });
+
+  it("moves on when the connection drops", async () => {
+    script = { gemma: ["offline"], "lite-a": ["offline"] };
+    expect(await make().generate("hi")).toBe('{"reply":"from lite-b"}');
+  });
+
+  it("gives up with a clear error when every model is gone", async () => {
+    script = { gemma: ["gone"], "lite-a": ["gone", "gone"], "lite-b": ["gone", "gone"] };
+    await expect(make().generate("hi")).rejects.toThrow(/404/);
+  });
+
   it("has no fallback when none are configured", async () => {
     script = { gemma: ["busy"] };
     const p = createGeminiProvider({ apiKey: "test", model: "gemma", fallbackModels: [] });
@@ -109,7 +129,7 @@ describe("gemini provider fallback chain", () => {
       { model: "lite-a", gaveUp: false },
       { model: "lite-b", gaveUp: true },
     ]);
-    // A non-retryable error (e.g. 404) gives up immediately, fallbacks or not.
+    // A non-retryable error (e.g. 400) gives up immediately, fallbacks or not.
     seen.length = 0;
     script = { gemma: ["bad"] };
     await createGeminiProvider({ apiKey: "t", model: "gemma", fallbackModels: ["lite-a"], onCall }).generate("x").catch(() => {});
