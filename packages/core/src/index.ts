@@ -7,6 +7,7 @@ export * from "./lore-db";
 export * from "./usage";
 export * from "./reply-rules";
 export * from "./guilds";
+export * from "./server-setup";
 export * from "./lease";
 export * from "./primary";
 export * from "./login-throttle";

@@ -1,7 +1,8 @@
 import { ChannelType, Events, type Client, type Guild, type GuildBasedChannel } from "discord.js";
-import { markGuildLeft, markMissingGuildsLeft, syncGuild, type GuildInfo } from "@zt/core";
+import { markGuildLeft, markMissingGuildsLeft, syncGuild, welcomeIsFresh, type GuildInfo } from "@zt/core";
 import { getDb, type GuildChannel } from "@zt/db";
 import { env } from "../env";
+import { postWelcome } from "../welcome";
 
 /** Channel types people chat in (threads/forum posts follow their parent's settings). */
 const CHAT_TYPES = new Set([ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum, ChannelType.GuildVoice]);
@@ -60,12 +61,17 @@ export function registerGuildSync(client: Client): void {
     for (const g of all) await sync(g).catch(log(`sync ${g.id}`));
     // A local bot is in other servers than production, so it can't tell which ones production left.
     const gone = env.isPrimary ? await markMissingGuildsLeft(getDb(), all.map((g) => g.id)).catch((err) => (log("mark missing")(err), 0)) : 0;
+    // Added while she was restarting: Discord sends no join event for those.
+    for (const g of all) if (welcomeIsFresh(g.joinedAt)) await postWelcome(g).catch(log(`welcome ${g.id}`));
     console.log(`[guilds] synced ${all.length} server(s)${gone ? `, ${gone} marked as left` : ""}`);
   });
 
   client.on(Events.GuildCreate, (g) => {
     console.log(`[guilds] joined ${g.name} (${g.id})`);
-    void sync(g).catch(log(`sync ${g.id}`));
+    // The setup needs the synced row, so the button comes after it.
+    void sync(g)
+      .then(() => postWelcome(g))
+      .catch(log(`join ${g.id}`));
   });
   client.on(Events.GuildDelete, (g) => {
     if (!g.available) return; // Discord outage, not a removal
