@@ -59,6 +59,20 @@ export const STAGES: readonly Stage[] = [
   },
 ];
 
+/** With someone under 18 the top stages are a big sister's, never a girlfriend's. Same ids and ranges. */
+const FRIEND_ONLY: Partial<Record<StageId, Pick<Stage, "label" | "emoji" | "tone">>> = {
+  close: {
+    label: "Good friend",
+    emoji: "✨",
+    tone: "Warm and playful, like a fun older sister. Shows she cares. Strictly friends: never flirty.",
+  },
+  darling: {
+    label: "Best friend",
+    emoji: "🌟",
+    tone: "Loyal and protective, like a big sister who is proud of them. Openly fond of them, still playful. Strictly friends: never flirty, never 'Darling'.",
+  },
+};
+
 export function clampScore(score: number): number {
   if (!Number.isFinite(score)) return 0;
   return Math.max(AFFECTION_MIN, Math.min(AFFECTION_MAX, Math.round(score)));
@@ -71,11 +85,11 @@ export function clampDelta(delta: unknown): number {
   return Math.max(-MAX_DELTA_PER_MESSAGE, Math.min(MAX_DELTA_PER_MESSAGE, Math.round(n)));
 }
 
-export function stageFor(score: number): Stage {
+export function stageFor(score: number, minor = false): Stage {
   const s = clampScore(score);
   let current = STAGES[0]!;
   for (const stage of STAGES) if (s >= stage.min) current = stage;
-  return current;
+  return minor ? { ...current, ...FRIEND_ONLY[current.id] } : current;
 }
 
 export interface AffectionChange {
@@ -88,11 +102,11 @@ export interface AffectionChange {
 }
 
 /** Apply a (raw, model-suggested) delta to a score. */
-export function applyDelta(score: number, rawDelta: unknown): AffectionChange {
+export function applyDelta(score: number, rawDelta: unknown, minor = false): AffectionChange {
   const before = clampScore(score);
   const after = clampScore(before + clampDelta(rawDelta));
-  const stageBefore = stageFor(before);
-  const stageAfter = stageFor(after);
+  const stageBefore = stageFor(before, minor);
+  const stageAfter = stageFor(after, minor);
   return {
     before,
     after,

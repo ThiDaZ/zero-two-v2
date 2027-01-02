@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, count, desc, eq, getDb, memberMentions, memories, messages, or, relationshipEvents, users } from "@zt/db";
+import { asc, count, desc, eq, getDb, guilds, memberMentions, memories, messages, or, relationshipEvents, users } from "@zt/db";
 
 export async function listUsers() {
   const db = getDb();
@@ -35,7 +35,7 @@ export async function getUserDetail(id: string) {
   const db = getDb();
   const [user] = await db.select().from(users).where(eq(users.id, id));
   if (!user) return null;
-  const [facts, recent, events, mentionRows, people] = await Promise.all([
+  const [factRows, recent, events, mentionRows, people, servers] = await Promise.all([
     db.select().from(memories).where(eq(memories.userId, id)).orderBy(asc(memories.createdAt)),
     db.select().from(messages).where(eq(messages.userId, id)).orderBy(desc(messages.createdAt), desc(messages.id)).limit(50),
     db
@@ -51,7 +51,10 @@ export async function getUserDetail(id: string) {
       .orderBy(desc(memberMentions.createdAt), desc(memberMentions.id))
       .limit(50),
     db.select({ id: users.id, username: users.username, displayName: users.displayName }).from(users),
+    db.select({ id: guilds.id, name: guilds.name }).from(guilds),
   ]);
+
+  const placeOf = (guildId: string | null) => (guildId ? (servers.find((s) => s.id === guildId)?.name ?? "Unknown server") : "DMs");
 
   const nameOf = (uid: string) => {
     const p = people.find((x) => x.id === uid);
@@ -68,7 +71,9 @@ export async function getUserDetail(id: string) {
     toldAt: m.toldAt,
   }));
 
-  return { user, facts, messages: recent.reverse(), events, mentions };
+  const facts = factRows.map((f) => ({ ...f, place: placeOf(f.guildId) }));
+  const chat = recent.reverse().map((m) => ({ ...m, place: placeOf(m.guildId) }));
+  return { user, facts, messages: chat, events, mentions };
 }
 
 export type UserDetail = NonNullable<Awaited<ReturnType<typeof getUserDetail>>>;

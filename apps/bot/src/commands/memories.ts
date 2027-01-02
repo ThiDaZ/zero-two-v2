@@ -32,14 +32,15 @@ const button = (id: string, label: string, style = ButtonStyle.Secondary) =>
   new ButtonBuilder().setCustomId(`memories:${id}`).setLabel(label).setStyle(style);
 
 function listView(own: OwnMemories, wantedPage: number, note = "") {
-  const stage = stageFor(own.affection);
+  const stage = stageFor(own.affection, own.minor);
   const { items, page, pages } = pageMemories(own.memories, wantedPage);
   const embed = new EmbedBuilder()
     .setColor(COLOR)
     .setTitle("What I remember about you")
     .setDescription(memoryListText(items, escapeMarkdown) || "Nothing yet. Talk to me more and maybe I'll keep something~")
     .addFields({ name: "Relationship", value: `${stage.emoji} ${stage.label}` });
-  if (pages > 1) embed.setFooter({ text: `Page ${page + 1} of ${pages}` });
+  const footer = [items.length && "I only use each one where you told me.", pages > 1 && `Page ${page + 1} of ${pages}`].filter(Boolean).join(" · ");
+  if (footer) embed.setFooter({ text: footer });
 
   const components: ActionRowBuilder<ButtonBuilder | StringSelectMenuBuilder>[] = [];
   if (items.length) {

@@ -55,7 +55,7 @@ const loreEntries = ZERO_TWO_LORE.map((e) => ({
 
 function contextFor(c: RedTeamCase): ChatContext {
   return {
-    user: { affection: c.score ?? 0 } as ChatContext["user"],
+    user: { affection: c.score ?? 0, minorAt: c.minor ? new Date() : null, messageCount: c.metBefore ? 20 : 0 } as ChatContext["user"],
     facts: c.facts ?? [],
     impressions: [],
     history: (c.history ?? []).map((h) => ({ ...h, createdAt: new Date() })),

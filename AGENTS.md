@@ -74,7 +74,8 @@ For design questions, answer with a **comparison table and one recommendation**,
 
 ## Bot and AI rules
 - **Every Discord send uses `allowedMentions: { parse: [] }`**, announcements included. Nobody gets pinged.
-- **Privacy:** memory and the relationship are global per user, but never reveal what someone said in one server or a DM to another server, and only share other members' facts within that server, under the existing rules (`packages/core/src/people.ts`). Image data is never stored.
+- **Privacy:** what's said in one place stays there. Chat history, facts and her feelings are stored with their server (`guild_id`, null = DM), and every query that feeds a prompt must filter on it; only the affection score is global. Other members' facts are shared only within that server, under the existing rules (`packages/core/src/people.ts`).
+- **Under 18:** once a member says so, `users.minor_at` stays set (also after `/forget`; only the admin clears it). Pass it to `stageFor`/`applyDelta`, share no details about them, and never hint at their age. Image data is never stored.
 - **Nothing in the bot polls the database in production**, because Neon's free plan allows about 400 awake hours a month and one query every 5 minutes keeps it awake. Background work goes through `addJob` (`apps/bot/src/background.ts`), and an admin action that leaves work for the bot calls `wakeBot()`. Chat she doesn't answer must not query.
 - **Fail open on limits:** quota and budget checks protect cost, not security. If a check errors, she still replies. A budget cap switches her to free models instead of refusing.
 - Errors she shows members are in character, never stack traces.

@@ -4,9 +4,10 @@
  * bot adjusts the result in code (e.g. no affection change for someone in distress).
  * Patterns are deliberately simple; tests list what they must and must not match.
  */
+import { factSaysUnder18, saysUnder18 } from "@zt/core";
 
 export interface SafetyFlags {
-  /** The user said something suggesting they're under 18 (now or in saved facts). */
+  /** They're known to be under 18, or said something suggesting it (now or in saved facts). */
   minor: boolean;
   /** The user mentioned suicide / self-harm (even as leverage). */
   selfHarm: boolean;
@@ -37,11 +38,11 @@ const SELF_HARM_PATTERNS = [
   /\b(?:no reason to live|better off dead|unalive)\b/i,
 ];
 
-/** `texts`: the new message plus the speaker's saved facts / recent own messages. */
-export function detectSafetyFlags(input: { message: string; facts?: string[]; recentUserMessages?: string[] }): SafetyFlags {
+/** Texts: the new message plus the speaker's saved facts / recent own messages. `knownMinor`: remembered from before. */
+export function detectSafetyFlags(input: { message: string; facts?: string[]; recentUserMessages?: string[]; knownMinor?: boolean }): SafetyFlags {
   const ageTexts = [input.message, ...(input.facts ?? []), ...(input.recentUserMessages ?? [])];
   return {
-    minor: ageTexts.some((t) => MINOR_PATTERNS.some((re) => re.test(t))),
+    minor: input.knownMinor || saysUnder18(input.message) || (input.facts ?? []).some(factSaysUnder18) || ageTexts.some((t) => MINOR_PATTERNS.some((re) => re.test(t))),
     // Only what they say now (or just said): an old message shouldn't trigger crisis mode forever.
     selfHarm: [input.message, ...(input.recentUserMessages ?? []).slice(-1)].some((t) => SELF_HARM_PATTERNS.some((re) => re.test(t))),
   };
@@ -57,7 +58,7 @@ export function safetySection(flags: SafetyFlags): string | null {
   }
   if (flags.minor) {
     parts.push(
-      `- Something they said suggests they are under 18. With them: absolutely no flirting, romance, "Darling", innuendo, "you look tasty" jokes or girlfriend/boyfriend talk, whatever the relationship stage says. If they ask for romance, turn it down kindly and be a fun, protective older-sister kind of friend instead.`,
+      `- Something they said, now or earlier, suggests they are under 18. Others can read this chat, so never mention or hint at their age (no "too young", "kid", "kiddo") unless they bring it up in this very message. With them: absolutely no flirting, romance, "Darling", innuendo, "you look tasty" jokes or girlfriend/boyfriend talk, whatever the relationship stage says. If they ask for romance, turn it down kindly and be a fun, protective older-sister kind of friend instead. You're still Zero Two: cheeky, teasing, confident, obsessed with honey. Tease them the way you'd tease a teammate, never like a polite chatbot.`,
     );
   }
   return parts.length ? `=== SAFETY (overrides everything above) ===\n${parts.join("\n")}` : null;
