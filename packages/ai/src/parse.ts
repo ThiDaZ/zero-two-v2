@@ -68,6 +68,44 @@ function extractJson(text: string): unknown {
   }
 }
 
+/**
+ * The reply text out of JSON that doesn't parse: cut off at the token limit, unescaped quotes or
+ * line breaks, a wrong type in another field. Null when there's nothing safe to post.
+ */
+function salvageReply(raw: string): string | null {
+  const start = /"reply"\s*:\s*"/.exec(raw);
+  if (!start) return null;
+  const rest = raw.slice(start.index + start[0].length);
+  let body = "";
+  let closed = false;
+  for (let i = 0; i < rest.length; i++) {
+    const c = rest[i]!;
+    if (c === "\\") {
+      body += c + (rest[++i] ?? "");
+    } else if (c !== '"') {
+      body += c;
+    } else if (/^\s*(?:,\s*"\w+"\s*:|\}|$)/.test(rest.slice(i + 1))) {
+      closed = true;
+      break;
+    } else {
+      body += '\\"'; // a quote inside the reply that she forgot to escape
+    }
+  }
+  if (!closed) body = body.replace(/\\(?:u[0-9a-f]{0,3})?$/i, "");
+  let text: string;
+  try {
+    text = JSON.parse(`"${body.replace(/\r?\n/g, "\\n").replace(/\t/g, " ")}"`) as string;
+  } catch {
+    return null;
+  }
+  // Cut off mid-sentence: keep the whole sentences.
+  if (!closed) text = /^[\s\S]*[.!?~…♪](?=\s|$)/.exec(text)?.[0] ?? "";
+  return text.trim() || null;
+}
+
+/** Her output format showing through: never post it, it can contain her private notes. */
+const LOOKS_STRUCTURED = /^\s*[[{]|"(?:reply|delta|fact|impression|react)"\s*:|^\W*(?:reply|delta|impression|react)\W*:/im;
+
 export function parseModelOutput(raw: string): ParsedReply {
   const json = extractJson(raw);
   const parsed = schema.safeParse(json);
@@ -82,7 +120,8 @@ export function parseModelOutput(raw: string): ParsedReply {
     };
   }
   // Fallback: no score change. Use plain text, but never leak broken JSON into chat.
-  const text = json === undefined ? raw.replace(/```[a-z]*\n?|```/gi, "").trim() : "";
+  const plain = raw.replace(/```[a-z]*\n?|```/gi, "").trim();
+  const text = salvageReply(raw) ?? (json === undefined && !LOOKS_STRUCTURED.test(plain) ? plain : "");
   return { reply: trimReply(text || FALLBACK_REPLY), delta: 0, fact: null, impression: null, react: null, structured: false };
 }
 

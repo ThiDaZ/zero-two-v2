@@ -152,7 +152,7 @@ export function ServersView({
               Direct messages
               <HelpTip
                 label="Direct messages"
-                title="DMs don’t belong to any server, so this one switch controls them. Her memories and relationship with each person are shared between DMs and servers."
+                title="DMs don’t belong to any server, so this one switch controls them. What someone tells her in a DM stays in DMs. Only her affection score is shared with servers."
               />
             </>
           }

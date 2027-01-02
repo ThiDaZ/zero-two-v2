@@ -11,6 +11,8 @@ export interface PromptInput {
   /** Her own feelings about the speaker from earlier chats. */
   impressions?: string[];
   history: ChatContext["history"];
+  /** They have talked before, just not in this server (or DM). */
+  metBefore?: boolean;
   message: string;
   /** Other members of this server that the message talks about. Omit in DMs. */
   others?: PeopleContext;
@@ -162,10 +164,11 @@ function momentSection(input: PromptInput, speaker: string): string | null {
 const REACT_FORMAT = `- Add one more field, "react": one emoji to put on their message, or null. Only ${REACTIONS.join(" ")}. Use it only when the message really gets a reaction out of you (funny, sweet, shocking, about honey); most messages get null, and so does anything sad or serious.`;
 
 /** Safety flags from what this speaker said now, recently, and about themselves. */
-export function safetyFor(input: Pick<PromptInput, "message" | "facts" | "history">): SafetyFlags {
+export function safetyFor(input: Pick<PromptInput, "message" | "facts" | "history"> & { knownMinor?: boolean }): SafetyFlags {
   return detectSafetyFlags({
     message: input.message,
     facts: input.facts,
+    knownMinor: input.knownMinor,
     recentUserMessages: input.history.filter((m) => m.role === "user").map((m) => m.content),
   });
 }
@@ -186,7 +189,9 @@ export function buildPrompt(input: PromptInput): string {
     ? input.history
         .map((m) => `${m.role === "user" ? name : CHARACTER_NAME}: ${sanitize(m.content, 600)}`)
         .join("\n")
-    : "(this is your first conversation)";
+    : input.metBefore
+      ? `(nothing here yet, but you and ${name} have talked before, somewhere else. Treat them the way your relationship says. What was said there stays there: don't mention other servers or DMs, and if they ask what they told you before, say playfully that you don't talk about other chats here. Never make something up.)`
+      : "(this is your first conversation)";
 
   const persona = input.persona ?? BUILT_IN_PERSONA;
   return [

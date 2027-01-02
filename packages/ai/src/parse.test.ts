@@ -67,6 +67,34 @@ describe("parseModelOutput", () => {
     expect(r.reply).toBe(FALLBACK_REPLY);
   });
 
+  const NOTE = '"impression":"Annoying. Secretly likes me."';
+  it.each([
+    ["cut off after the reply", `{"reply":"Hehe~ nice try.","delta":1,${NOTE.slice(0, 30)}`, "Hehe~ nice try."],
+    ["cut off inside the reply", '{"reply":"Hehe~ nice try. You really think that I wou', "Hehe~ nice try."],
+    ["missing the last brace", `{"reply":"hi there","delta":1,${NOTE}`, "hi there"],
+    ["unescaped quotes", `{"reply":"you said "hi, honey" first","delta":1,${NOTE}}`, 'you said "hi, honey" first'],
+    ["a real line break", `{"reply":"one\ntwo","delta":1,${NOTE}}`, "one\ntwo"],
+    ["a wrong type elsewhere", '{"reply":"hi","fact":["a"]}', "hi"],
+    ["two objects", `{"reply":"hi"}\n{${NOTE}}`, "hi"],
+    ["notes before a cut-off reply", `{${NOTE},"reply":"Hmph. Fine, but on`, "Hmph."],
+    ["cut off in an escape", '{"reply":"Ehehe! so \\u00', "Ehehe!"],
+  ])("rescues the reply: %s", (_, raw, reply) => {
+    expect(parseModelOutput(raw)).toEqual({ reply, delta: 0, fact: null, impression: null, react: null, structured: false });
+  });
+
+  it.each([
+    ["no reply yet", `{${NOTE},"del`],
+    ["cut off before a sentence ended", '{"reply":"Well I was thin'],
+    ["single quotes", "{'reply': 'hi', 'impression': 'Annoying.'}"],
+    ["no JSON, but labelled", "reply: hi\ndelta: 2\nimpression: Annoying."],
+    ["notes after plain text", `Hi!\n${NOTE}`],
+    ["a list", '["hi", '],
+  ])("says nothing odd when there's no safe reply: %s", (_, raw) => expect(parseModelOutput(raw).reply).toBe(FALLBACK_REPLY));
+
+  it("still posts ordinary text that isn't JSON", () => {
+    for (const t of ["Fun fact: honey never spoils~", "I'd reply: no way."]) expect(parseModelOutput(t).reply).toBe(t);
+  });
+
   it("truncates to Discord's limit", () => {
     const r = parseModelOutput(JSON.stringify({ reply: "a".repeat(3000), delta: 0 }));
     expect(r.reply.length).toBeLessThanOrEqual(1900);

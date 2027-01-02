@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MEMORIES_PER_PAGE, memoryListText, memoryOptionLabel, pageMemories, type MemoryItem } from "./memories-view";
 
 const make = (count: number, kind: MemoryItem["kind"] = "fact", content = "Likes tea"): MemoryItem[] =>
-  Array.from({ length: count }, (_, i) => ({ id: 100 + i, kind, content }));
+  Array.from({ length: count }, (_, i) => ({ id: 100 + i, kind, content, place: "DMs" }));
 
 describe("pageMemories", () => {
   it("keeps numbering across pages", () => {
@@ -24,7 +24,7 @@ describe("memoryListText", () => {
   it("groups facts and feelings, and skips an empty group", () => {
     const { items } = pageMemories([...make(1), ...make(1, "impression", "Sweet. Brought me honey.")], 0);
     expect(memoryListText(items)).toBe(
-      "**What you told me**\n1\\. Likes tea\n\n**How I feel about you**\n2\\. Sweet. Brought me honey.",
+      "**What you told me**\n1\\. Likes tea · *DMs*\n\n**How I feel about you**\n2\\. Sweet. Brought me honey. · *DMs*",
     );
     expect(memoryListText(items.slice(0, 1))).not.toContain("How I feel");
   });

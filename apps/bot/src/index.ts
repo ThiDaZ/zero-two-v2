@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { Client, Events, GatewayIntentBits, MessageFlags, Partials, Status } from "discord.js";
 import type { BotPhase } from "@zt/core";
 import { createLoreEmbedderFromEnv, createProviderFromEnv } from "@zt/ai";
-import { clearGuildCache, clearLoreCache, pruneAiCalls, pruneQuotaHits, recordAiCall, warmGuildCache } from "@zt/core";
+import { clearGuildCache, clearLoreCache, pruneAiCalls, pruneQuotaHits, recordAiCall, safeError, warmGuildCache } from "@zt/core";
 import { getDb } from "@zt/db";
 import { startAnnouncer } from "./announcer";
 import { BACKSTOP_MS, addJob, nudge, runJobs } from "./background";
@@ -80,7 +80,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await commandMap.get(interaction.commandName)?.execute(interaction);
     }
   } catch (err) {
-    console.error(`[command:${interaction.isButton() ? "setup button" : interaction.commandName}]`, err);
+    console.error(`[command:${interaction.isButton() ? "setup button" : interaction.commandName}]`, safeError(err));
     const msg = { content: "Something broke. Boring... try again later.", flags: MessageFlags.Ephemeral } as const;
     if (interaction.replied || interaction.deferred) await interaction.followUp(msg).catch(() => {});
     else await interaction.reply(msg).catch(() => {});
