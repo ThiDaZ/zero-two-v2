@@ -7,6 +7,12 @@ How to write a release:
 - Body: short and friendly, written for Discord members (not for developers). Discord formatting works. Max 1600 characters.
 - Anything inside `<!-- … -->` stays here and is never posted.
 
+## 0.11.0 - Letting go of the old stuff
+- I don't keep old chats forever anymore. After 90 days I let them go, except our latest messages, so we can always pick up where we left off.
+- What I know about you and how much I like you stays. Want me to forget that too? Use `/forget`.
+
+<!-- Dev notes: pruneMessages/pruneMentions (90 days; newest 15 messages per member and place kept), run by apps/bot/src/cleanup.ts at start and daily. Admin: CSP with nonce and security headers, no X-Powered-By. Bot tests for messages, commands, jobs and cleanup. No migration. -->
+
 ## 0.10.1 - Fewer headaches
 - When my head hurts, I say it once and rest. No more repeating it at everyone.
 - If I answered you, I answered you. No more "my head hurts" right after a perfectly good reply.
