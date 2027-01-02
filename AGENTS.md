@@ -19,7 +19,7 @@ A Discord chat bot with Zero Two's personality (*Darling in the FranXX*): per-me
 ## Commands
 ```sh
 pnpm typecheck   # all workspaces
-pnpm test        # Vitest; DB tests run on in-memory PGlite (packages/core/src/test-db.ts), no Neon needed
+pnpm test        # Vitest (bot handlers too, with a fake Discord); DB tests run on in-memory PGlite (packages/core/src/test-db.ts), no Neon needed
 pnpm build       # admin production build
 pnpm db:generate # after editing packages/db/src/schema.ts
 pnpm db:migrate  # apply to the DB in .env (Neon)
@@ -68,16 +68,18 @@ For design questions, answer with a **comparison table and one recommendation**,
 - Clean and readable, no generic "AI slop" (gradient blobs, emoji walls, filler copy). Match the existing pages (`components/Page.tsx`, CSS modules).
 - **Every option and stat gets a `HelpTip`** (`components/HelpTip.tsx`) explaining it in plain words.
 - **Number inputs are filtered as you type and paste**, not only on submit: use `digitsUpTo(max)` / `moneyUpTo(max)` from `apps/admin/src/lib/inputGuards.ts`. Values above the max are blocked.
+- **The Content-Security-Policy blocks outside content.** A new image host, script or connection goes into `apps/admin/src/lib/csp.ts`; check the browser console for blocked items.
 - **Validate on both sides**: the client for feedback, the server action again (shared validators live in core).
 - Destructive or outward actions (sending, deleting) get a confirm dialog that says who will see it.
 - Save toasts say when it takes effect (e.g. "The bot picks it up within 30 seconds.").
 
 ## Bot and AI rules
 - **Every Discord send uses `allowedMentions: { parse: [] }`**, announcements included. Nobody gets pinged.
-- **Privacy:** memory and the relationship are global per user, but never reveal what someone said in one server or a DM to another server, and only share other members' facts within that server, under the existing rules (`packages/core/src/people.ts`). Image data is never stored.
+- **Privacy:** what's said in one place stays there. Chat history, facts and her feelings are stored with their server (`guild_id`, null = DM), and every query that feeds a prompt must filter on it; only the affection score is global. Other members' facts are shared only within that server, under the existing rules (`packages/core/src/people.ts`).
+- **Under 18:** once a member says so, `users.minor_at` stays set (also after `/forget`; only the admin clears it). Pass it to `stageFor`/`applyDelta`, share no details about them, and never hint at their age. Image data is never stored. Chat text is deleted after 90 days (`packages/core/src/retention.ts`); a new table that copies what members wrote needs the same cleanup.
 - **Nothing in the bot polls the database in production**, because Neon's free plan allows about 400 awake hours a month and one query every 5 minutes keeps it awake. Background work goes through `addJob` (`apps/bot/src/background.ts`), and an admin action that leaves work for the bot calls `wakeBot()`. Chat she doesn't answer must not query.
 - **Fail open on limits:** quota and budget checks protect cost, not security. If a check errors, she still replies. A budget cap switches her to free models instead of refusing.
-- Errors she shows members are in character, never stack traces.
+- Errors she shows members are in character, never stack traces. In the bot, log caught errors with `safeError(err)` (`@zt/core`): raw database and Discord errors contain what members wrote.
 - **Dialogue examples and lore must be original.** No quotes or scripts from the anime or manga. Committed images must be synthetic (no copyrighted memes, real people or explicit content), because the repo is public.
 - The live persona may be a version published in the admin, not the code. `pnpm redteam` tests the built-in one; the admin's check (`PERSONA_CHECK` in `apps/bot/src/persona.ts`) runs a subset of the same cases, so a case with false alarms there blocks publishing.
 - After any prompt, persona, safety or model change: run the relevant `pnpm redteam` cases (add a case for the bug you fixed) and put the before/after pass count in the PR.

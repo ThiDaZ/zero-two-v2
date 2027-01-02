@@ -30,7 +30,7 @@ export const forgetCommand: SlashCommand = {
     );
 
     const prompt = await interaction.reply({
-      content: `This will permanently delete ${what}. Continue?`,
+      content: `This will permanently delete ${what}, in every server and in DMs. If you ever said you're under 18, she keeps only that, to stay safe with you. Continue?`,
       components: [row],
       flags: MessageFlags.Ephemeral,
       withResponse: true,

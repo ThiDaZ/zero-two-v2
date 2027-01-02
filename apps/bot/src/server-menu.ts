@@ -20,6 +20,7 @@ import {
   canSetUp,
   getServerSettings,
   patchGuildSettings,
+  safeError,
   setAnnounceChannel,
   setManagerRole,
   type ReplyMode,
@@ -185,7 +186,7 @@ export async function runMenu(interaction: MenuStart, guildId: string, open: (s:
       if (result.done) collector.stop("done");
       await click.editReply(draw(result.note, result.done));
     } catch (err) {
-      console.error("[command:zerotwo]", err);
+      console.error("[command:zerotwo]", safeError(err));
       await click.editReply(draw("⚠️ Something broke, so that may not be saved. Try again.")).catch(() => {});
     }
   });

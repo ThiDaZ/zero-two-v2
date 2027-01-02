@@ -44,7 +44,7 @@ export const BUDGET_REASON_LABEL: Record<BudgetReason, string> = {
 };
 
 /** When she's on free models only and those are busy too. */
-export const BUDGET_BUSY_NOTICE = "I'm saving my strength right now, and the rest of me is busy. Try again in a little while, Darling.";
+export const BUDGET_BUSY_NOTICE = "I'm saving my strength right now, and the rest of me is busy. Try again in a little while, okay?";
 
 /** "$0.00", "$0.0042", "$1.25": small amounts keep enough digits to mean something. */
 export function formatUsd(n: number): string {

@@ -2,8 +2,11 @@ import { randomUUID } from "node:crypto";
 import { GoogleGenAI, ThinkingLevel, type GenerateContentResponse } from "@google/genai";
 import { NoAllowedModelError, type AiCallRecord, type GenerateOptions, type ImageInput, type OnAiCall, type TextProvider } from "./types";
 
-/** Busy / rate-limited / slow: worth trying the fallback model. */
-const RETRYABLE = /\b(429|500|503|504)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|DEADLINE|timed? ?out|abort|Empty response/i;
+/** Busy / rate-limited / slow / no connection: worth trying the fallback model. */
+const RETRYABLE = /\b(429|500|502|503|504)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|DEADLINE|timed? ?out|abort|Empty response|fetch failed|ECONN|ENOTFOUND|EAI_AGAIN|socket hang up/i;
+/** The model was retired or misspelled. The others still work, so move on and leave this one alone for a while. */
+const GONE = /\b404\b|NOT_FOUND/;
+const GONE_COOLDOWN_MS = 3_600_000;
 
 export interface GeminiOptions {
   apiKey: string;
@@ -33,7 +36,7 @@ export function defaultSupportsImages(model: string): boolean {
 /** "503", "429", "timeout", "empty"… from an SDK error, for usage stats. */
 export function errorCode(err: unknown): string {
   const s = String(err);
-  const http = s.match(/\b(400|401|403|404|429|500|503|504)\b/)?.[1];
+  const http = s.match(/\b(400|401|403|404|429|500|502|503|504)\b/)?.[1];
   if (http) return http;
   if (/abort|timed? ?out|DEADLINE/i.test(s)) return "timeout";
   if (/Empty response/i.test(s)) return "empty";
@@ -191,7 +194,7 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
   };
 
   /**
-   * Try each model once; skip to the next only on busy/slow/empty errors.
+   * Try each model once; skip to the next only on busy/slow/empty/retired errors.
    * `lastPass`: no retry round follows, so failing the last model means giving up.
    */
   async function tryChain(models: string[], prompt: string, images: ImageInput[], firstTimeout: number, requestId: string, lastPass: boolean, meta: Meta): Promise<string> {
@@ -203,14 +206,16 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
         return text;
       } catch (failure) {
         const { cause: err, record } = failure as CallFailure;
-        const retryable = RETRYABLE.test(String(err));
+        const gone = GONE.test(String(err));
+        const retryable = gone || RETRYABLE.test(String(err));
         report({ ...record, gaveUp: !retryable || (!models[i + 1] && lastPass) });
         if (!retryable) throw err;
         lastErr = err;
         // Rate-limited: skip this model for as long as the API asked (each model has its own quota).
-        busyUntil.set(model, Date.now() + (retryAfterMs(err) ?? cooldownMs));
+        busyUntil.set(model, Date.now() + (gone ? GONE_COOLDOWN_MS : (retryAfterMs(err) ?? cooldownMs)));
         const next = models[i + 1];
-        console.warn(`[ai] ${model} busy (${String(err).match(/\b(429|500|503|504)\b|abort\w*|Empty response/i)?.[0] ?? "error"})${next ? `, trying ${next}` : ""}`);
+        const what = gone ? "doesn't exist any more, check AI_MODEL and AI_FALLBACK_MODEL (404)" : `busy (${errorCode(err)})`;
+        console.warn(`[ai] ${model} ${what}${next ? `, trying ${next}` : ""}`);
       }
     }
     throw lastErr;
@@ -238,7 +243,7 @@ export function createGeminiProvider(opts: GeminiOptions): TextProvider {
         return await tryChain(available(chain), prompt, images, timeoutMs, requestId, retry.length === 0, meta);
       } catch (err) {
         // Everything was busy at once: wait a moment and give the fallbacks one more go.
-        if (!retry.length || !RETRYABLE.test(String(err))) throw err;
+        if (!retry.length || !(GONE.test(String(err)) || RETRYABLE.test(String(err)))) throw err;
         await new Promise((r) => setTimeout(r, retryDelayMs));
         console.warn("[ai] all models busy, retrying fallbacks once");
         return tryChain(retry, prompt, images, 30_000, requestId, true, meta);

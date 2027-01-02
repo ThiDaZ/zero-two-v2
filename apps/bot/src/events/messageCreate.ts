@@ -8,8 +8,10 @@ import {
   getDmsEnabled,
   getMentionedPeople,
   getReplySettings,
+  noteAge,
   pickImages,
   recordExchange,
+  safeError,
   shouldReply,
   withImageNote,
   type LoreEmbedder,
@@ -27,6 +29,18 @@ import { finishTouches, touchesFor } from "../touches";
 
 const lastReplyAt = new Map<string, number>();
 const inFlight = new Set<string>();
+
+const ERROR_REPLY = "Ugh... my head hurts. Try again in a bit, okay?";
+/** While the AI is down she says so once per channel, then stays quiet until this has passed or she's back. */
+const ERROR_NOTICE_MS = 5 * 60_000;
+const lastErrorNoticeAt = new Map<string, number>();
+
+async function sayItFailed(message: Message, text: string): Promise<void> {
+  const now = Date.now();
+  if (now - (lastErrorNoticeAt.get(message.channelId) ?? 0) < ERROR_NOTICE_MS) return;
+  lastErrorNoticeAt.set(message.channelId, now);
+  await sendReply(message, text).catch(() => {});
+}
 
 /**
  * Should she answer, and with what cooldown? DMs: every message while DMs are on.
@@ -145,11 +159,9 @@ export function createMessageHandler(client: Client, provider: TextProvider, emb
     try {
       const db = getDb();
       const speakerName = message.member?.displayName ?? message.author.globalName ?? message.author.username;
-      const context = await getChatContext(db, {
-        id: userId,
-        username: message.author.username,
-        displayName: message.author.globalName,
-      });
+      const who = { id: userId, username: message.author.username, displayName: message.author.globalName };
+      const context = await getChatContext(db, who, message.guildId);
+      await noteAge(db, context, text);
 
       // Other members of THIS server the message talks about (@mentions or names),
       // anyone who asked about the speaker while they were away, and matching lore.
@@ -192,15 +204,17 @@ export function createMessageHandler(client: Client, provider: TextProvider, emb
       });
 
       // Preview the stage change (pure) so we can send first and only save what the user actually saw.
-      const preview = applyDelta(context.user.affection, result.delta);
+      const preview = applyDelta(context.user.affection, result.delta, !!context.user.minorAt);
       const stageNote = preview.stageChanged
         ? `\n-# ${preview.stageAfter.emoji} Zero Two now sees you as **${preview.stageAfter.label}**`
         : "";
 
       await sendReply(message, result.reply + stageNote);
-      lastReplyAt.set(userId, Date.now());
       void finishTouches(message, touches, result.react);
 
+      lastErrorNoticeAt.delete(message.channelId);
+
+      // She has answered, so a failure from here on is only for the logs.
       await recordExchange(db, {
         userId,
         guildId: message.guildId,
@@ -213,14 +227,14 @@ export function createMessageHandler(client: Client, provider: TextProvider, emb
         guildDisplayName: message.member?.displayName ?? message.author.globalName,
         mentionedUserIds: others.people.map((p) => p.userId),
         toldMentionIds: awayNews.ids,
-      });
+      }).catch((err) => console.error("[messageCreate] answered, but the chat wasn't saved:", safeError(err)));
     } catch (err) {
-      console.error("[messageCreate]", err);
+      console.error("[messageCreate]", safeError(err));
       // On free models only and those failed too: say so instead of a generic error.
-      const text = budget.freeOnly || err instanceof NoAllowedModelError ? BUDGET_BUSY_NOTICE : "Ugh... my head hurts. Try again in a bit, okay?";
-      await sendReply(message, text).catch(() => {});
+      await sayItFailed(message, budget.freeOnly || err instanceof NoAllowedModelError ? BUDGET_BUSY_NOTICE : ERROR_REPLY);
     } finally {
       clearInterval(typingTimer);
+      lastReplyAt.set(userId, Date.now()); // also after a failure, so retrying can't flood the channel or the AI
       inFlight.delete(userId);
       nudge();
     }
