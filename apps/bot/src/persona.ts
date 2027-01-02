@@ -12,6 +12,7 @@ import {
   type PersonaContent,
 } from "@zt/core";
 import { getDb, type PersonaJob } from "@zt/db";
+import { addJob } from "./background";
 import { env } from "./env";
 import { loadLore } from "./lore";
 import { CASES } from "./redteam/cases";
@@ -123,28 +124,19 @@ export async function runPersonaChat(job: PersonaJob): Promise<void> {
   await finishPersonaJob(getDb(), job.id, { result: { reply, delta } });
 }
 
-/** Two independent loops, so a test chat doesn't wait for a check to finish. */
+/** Two independent jobs, so a test chat doesn't wait for a check to finish. */
 export function startPersonaJobs(): void {
   const wait = env.isPrimary ? 0 : LOCAL_WAIT_SECONDS;
-  const loop = (kind: PersonaJob["kind"], run: (job: PersonaJob) => Promise<void>, failed: string) => {
-    let busy = false;
-    setInterval(async () => {
-      if (busy) return;
-      busy = true;
-      try {
-        const job = await claimPersonaJob(getDb(), kind, wait);
-        if (job) {
-          await run(job).catch(async (err) => {
-            console.error(`[persona] ${kind} ${job.id} failed:`, msg(err));
-            await finishPersonaJob(getDb(), job.id, { error: failed });
-          });
-        }
-      } catch (err) {
-        console.warn("[persona] jobs not checked:", msg(err));
+  const start = (kind: PersonaJob["kind"], run: (job: PersonaJob) => Promise<void>, failed: string) =>
+    addJob(`persona ${kind}`, async () => {
+      for (let job; (job = await claimPersonaJob(getDb(), kind, wait)); ) {
+        const { id } = job;
+        await run(job).catch(async (err) => {
+          console.error(`[persona] ${kind} ${id} failed:`, msg(err));
+          await finishPersonaJob(getDb(), id, { error: failed });
+        });
       }
-      busy = false;
-    }, POLL_MS).unref();
-  };
-  loop("check", runPersonaCheck, "The check broke halfway. Try again; if it keeps happening, look at the bot's logs.");
-  loop("chat", runPersonaChat, "She couldn't answer just now (the AI models are busy). Try again.");
+    }, POLL_MS);
+  start("check", runPersonaCheck, "The check broke halfway. Try again; if it keeps happening, look at the bot's logs.");
+  start("chat", runPersonaChat, "She couldn't answer just now (the AI models are busy). Try again.");
 }

@@ -359,6 +359,10 @@ export const botLease = pgTable("bot_lease", {
   host: text("host"),
   acquiredAt: timestamp("acquired_at", { withTimezone: true }).notNull().defaultNow(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  /** Where the admin tells this bot there's work, so it doesn't have to keep asking the database. Null = it polls. */
+  wakeUrl: text("wake_url"),
+  /** Random per process; only good for that one request. */
+  wakeToken: text("wake_token"),
 });
 
 export const announcementKind = pgEnum("announcement_kind", ["maintenance", "update", "notice"]);

@@ -18,6 +18,7 @@ import {
 } from "@zt/core";
 import { getDb } from "@zt/db";
 import { SESSION_EXPIRED, hasRole } from "./guard";
+import { wakeBot } from "./wakeBot";
 
 const denied = { ok: false, error: SESSION_EXPIRED } as const;
 const isId = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0;
@@ -42,7 +43,9 @@ export async function discardPersonaDraftAction(): Promise<PersonaWrite> {
 /** The bot runs it (it has the AI key). */
 export async function startPersonaCheckAction(): Promise<PersonaWrite> {
   if (!(await hasRole("owner"))) return denied;
-  return done(await queuePersonaCheck(getDb()));
+  const r = await queuePersonaCheck(getDb());
+  if (r.ok) wakeBot();
+  return done(r);
 }
 
 export async function cancelPersonaJobAction(id: unknown): Promise<PersonaWrite> {
@@ -70,7 +73,9 @@ export async function sendPersonaChatAction(persona: unknown, input: unknown): P
   if (!p.ok) return p;
   const i = validateChatInput(input);
   if (!i.ok) return i;
-  return { ok: true, id: await queuePersonaChat(getDb(), p.value, i.value) };
+  const id = await queuePersonaChat(getDb(), p.value, i.value);
+  wakeBot();
+  return { ok: true, id };
 }
 
 export type ChatPoll = { state: "queued" | "running" } | { state: "done"; result: PersonaChatResult } | { state: "failed"; error: string };

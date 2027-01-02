@@ -16,7 +16,8 @@ import {
   type ReplySettings,
 } from "@zt/core";
 import { getDb } from "@zt/db";
-import { DM_COOLDOWN_MS } from "../env";
+import { nudge } from "../background";
+import { DM_COOLDOWN_MS, env } from "../env";
 import { budgetFor, isFreeModel } from "../budget";
 import { imageSources, loadImages, withLateEmbeds } from "../images";
 import { loadLore } from "../lore";
@@ -44,15 +45,23 @@ async function replyDecision(client: Client, message: Message): Promise<ReplyDec
   const db = getDb();
   if (!message.guildId) return { reply: await getDmsEnabled(db), cooldownMs: DM_COOLDOWN_MS, settings: null };
 
-  const settings = await getReplySettings(db, message.guildId);
+  const guildId = message.guildId;
   const botRole = message.guild?.members.me?.roles.botRole;
-  const reply = shouldReply(settings, {
+  const wants = (settings: ReplySettings) => shouldReply(settings, {
     channelId: message.channelId,
     parentId: message.channel.isThread() ? message.channel.parentId : null,
     isMention: message.mentions.users.has(me.id) || (!!botRole && message.mentions.roles.has(botRole.id)),
     isReplyToBot: message.mentions.repliedUser?.id === me.id,
     text: message.content,
   });
+  // Most messages aren't for her. Those must not wake the database, so an old copy will do: it's
+  // renewed by /wake, `/zerotwo` and every background run. Before she replies, a fresh one decides.
+  let settings = await getReplySettings(db, guildId, Date.now(), env.wakeUrl ? Infinity : undefined);
+  let reply = wants(settings);
+  if (reply && env.wakeUrl) {
+    settings = await getReplySettings(db, guildId);
+    reply = wants(settings);
+  }
   return { reply, cooldownMs: settings.cooldownSeconds * 1000, settings };
 }
 
@@ -213,6 +222,7 @@ export function createMessageHandler(client: Client, provider: TextProvider, emb
     } finally {
       clearInterval(typingTimer);
       inFlight.delete(userId);
+      nudge();
     }
   };
 }

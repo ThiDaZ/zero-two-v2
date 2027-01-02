@@ -1,5 +1,6 @@
 import { getLoreForPrompt, indexLore, type LoreContext, type LoreEmbedder } from "@zt/core";
 import { getDb } from "@zt/db";
+import { addJob } from "./background";
 
 const INDEX_MS = 2 * 60_000;
 const msg = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -14,20 +15,10 @@ export async function loadLore(message: string, history: string[], embedder: Lor
   }
 }
 
-/** Index lore added or edited in the admin, so it can be found by meaning a couple of minutes later. */
+/** Index lore added or edited in the admin, so it can be found by meaning soon after. */
 export function startLoreIndexer(embedder: LoreEmbedder): void {
-  let busy = false;
-  const tick = async () => {
-    if (busy) return;
-    busy = true;
-    try {
-      const { indexed, left } = await indexLore(getDb(), embedder);
-      if (indexed || left) console.log(`[lore] indexed ${indexed}${left ? `, ${left} left for the next run` : ""}`);
-    } catch (err) {
-      console.warn("[lore] indexing failed:", msg(err));
-    }
-    busy = false;
-  };
-  void tick();
-  setInterval(() => void tick(), INDEX_MS).unref();
+  addJob("lore", async () => {
+    const { indexed, left } = await indexLore(getDb(), embedder);
+    if (indexed || left) console.log(`[lore] indexed ${indexed}${left ? `, ${left} left for the next run` : ""}`);
+  }, INDEX_MS);
 }

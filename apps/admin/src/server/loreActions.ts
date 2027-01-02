@@ -5,6 +5,7 @@ import { createLoreEmbedderFromEnv } from "@zt/ai";
 import { createLore, deleteLore, getLoreForPrompt, setLoreEnabled, updateLore, validateLoreInput } from "@zt/core";
 import { getDb } from "@zt/db";
 import { SESSION_EXPIRED, hasRole } from "./guard";
+import { wakeBot } from "./wakeBot";
 
 export type LoreActionResult = { ok: true; id?: number } | { ok: false; error: string };
 
@@ -18,7 +19,10 @@ export async function saveLoreAction(id: number | null, raw: unknown): Promise<L
   const v = validateLoreInput(raw);
   if (!v.ok) return fail(v.error);
   const res = id === null ? await createLore(getDb(), v.value) : await updateLore(getDb(), id, v.value);
-  if (res.ok) revalidatePath("/lore");
+  if (res.ok) {
+    wakeBot();
+    revalidatePath("/lore");
+  }
   return res;
 }
 
@@ -26,6 +30,7 @@ export async function toggleLoreAction(id: number, enabled: boolean): Promise<Lo
   if (!(await hasRole("owner"))) return fail(SESSION_EXPIRED);
   if (!validId(id)) return fail("Invalid entry id");
   await setLoreEnabled(getDb(), id, enabled === true);
+  wakeBot();
   revalidatePath("/lore");
   return { ok: true };
 }
@@ -34,6 +39,7 @@ export async function deleteLoreAction(id: number): Promise<LoreActionResult> {
   if (!(await hasRole("owner"))) return fail(SESSION_EXPIRED);
   if (!validId(id)) return fail("Invalid entry id");
   await deleteLore(getDb(), id);
+  wakeBot();
   revalidatePath("/lore");
   return { ok: true };
 }
