@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { AntdRegistry } from "@ant-design/nextjs-registry";
 import { AppShell } from "@/components/AppShell";
 import { ThemeProvider } from "@/components/ThemeProvider";
@@ -18,6 +18,7 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const jar = await cookies();
+  const nonce = (await headers()).get("x-nonce") ?? undefined; // set by proxy.ts
   const saved = jar.get(THEME_COOKIE)?.value;
   const last = jar.get(RESOLVED_COOKIE)?.value;
   const choice = isChoice(saved) ? saved : "system";
@@ -28,7 +29,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     // The boot script may correct data-theme before React hydrates.
     <html lang="en" data-theme={resolved} style={{ colorScheme: resolved }} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+        {/* Browsers hide the nonce from the page, which React would report as a mismatch. */}
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
       <body>
         <AntdRegistry>
