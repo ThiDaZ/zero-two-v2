@@ -2,10 +2,11 @@ import { randomBytes } from "node:crypto";
 import { Client, Events, GatewayIntentBits, MessageFlags, Partials, Status } from "discord.js";
 import type { BotPhase } from "@zt/core";
 import { createLoreEmbedderFromEnv, createProviderFromEnv } from "@zt/ai";
-import { clearGuildCache, clearLoreCache, pruneAiCalls, pruneQuotaHits, recordAiCall, safeError, warmGuildCache } from "@zt/core";
+import { clearGuildCache, clearLoreCache, recordAiCall, safeError, warmGuildCache } from "@zt/core";
 import { getDb } from "@zt/db";
 import { startAnnouncer } from "./announcer";
 import { BACKSTOP_MS, addJob, nudge, runJobs } from "./background";
+import { startCleanup } from "./cleanup";
 import { announceRelease } from "./release";
 import { commandMap } from "./commands/index";
 import { syncCommands } from "./commands/register";
@@ -40,12 +41,6 @@ const provider = createProviderFromEnv({
 
 const embedder = createLoreEmbedderFromEnv();
 
-const DAY_MS = 86_400_000;
-const prune = () =>
-  Promise.all([pruneAiCalls(getDb()), pruneQuotaHits(getDb())])
-    .then(([calls, hits]) => (calls || hits) && console.log(`[usage] pruned ${calls} old calls, ${hits} old limit hits`))
-    .catch((err) => console.warn("[usage] prune failed:", err instanceof Error ? err.message : err));
-
 client.once(Events.ClientReady, (c) => {
   console.log(`[bot] logged in as ${c.user.tag} using ${provider.name}`);
   void syncCommands(c);
@@ -54,8 +49,7 @@ client.once(Events.ClientReady, (c) => {
   if (embedder) startLoreIndexer(embedder);
   startPersonaJobs();
   if (env.wakeUrl) addJob("settings", () => warmGuildCache(getDb()), BACKSTOP_MS);
-  void prune();
-  setInterval(prune, DAY_MS).unref();
+  startCleanup();
 });
 
 /** Once for everyone, so only the primary bot does this. */
