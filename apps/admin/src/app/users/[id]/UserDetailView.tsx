@@ -175,7 +175,19 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
             )}
           </Section>
 
-          <Section title="Conversation" extra={messages.length ? `Last ${messages.length} messages` : undefined} flush>
+          <Section
+            title={
+              <>
+                Conversation
+                <HelpTip
+                  label="Conversation"
+                  title="Messages are deleted after 90 days. The newest 15 in each server and in DMs always stay, because she reads those when she replies. What she remembers isn't affected."
+                />
+              </>
+            }
+            extra={messages.length ? `Last ${messages.length} messages` : undefined}
+            flush
+          >
             <Conversation messages={messages} name={name} />
           </Section>
         </div>
