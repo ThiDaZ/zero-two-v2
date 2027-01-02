@@ -23,8 +23,8 @@
     "@zt/db": "workspace:*"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.3",
-    "@electric-sql/pglite-pgvector": "0.1.3",
+    "@electric-sql/pglite": "^0.6.4",
+    "@electric-sql/pglite-pgvector": "0.2.0",
     "@types/node": "^26.6.12",
     "@zt/config": "workspace:*",
     "drizzle-orm": "^0.45.4",
