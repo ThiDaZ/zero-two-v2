@@ -1,5 +1,6 @@
 import { and, asc, botSettings, desc, eq, guildMembers, guilds, inArray, isNull, messages, notInArray, sql, users, type Db, type GuildChannel } from "@zt/db";
 import { DEFAULT_REPLY_SETTINGS, SERVER_ADMIN_FIELDS, validateGuildSettings, type ReplySettings, type ServerAdminPatch } from "./reply-rules";
+import { managerRoleError } from "./server-setup";
 
 // ── Sync from the bot ────────────────────────────────────────────────────────
 
@@ -84,10 +85,10 @@ const CACHE_MS = 30_000;
 const guildCache = new Map<string, { at: number; value: ReplySettings }>();
 let botCache: { at: number; dmsEnabled: boolean } | null = null;
 
-/** Reply settings for a server; defaults if it isn't synced yet. Admin edits apply within ~30s. */
-export async function getReplySettings(db: Db, guildId: string, now = Date.now()): Promise<ReplySettings> {
+/** Reply settings for a server; defaults if it isn't synced yet. `maxAgeMs`: how old a cached copy may be. */
+export async function getReplySettings(db: Db, guildId: string, now = Date.now(), maxAgeMs = CACHE_MS): Promise<ReplySettings> {
   const hit = guildCache.get(guildId);
-  if (hit && now - hit.at < CACHE_MS) return hit.value;
+  if (hit && now - hit.at < maxAgeMs) return hit.value;
   const [row] = await db
     .select(settingsColumns)
     .from(guilds)
@@ -95,6 +96,12 @@ export async function getReplySettings(db: Db, guildId: string, now = Date.now()
   const value = row ?? DEFAULT_REPLY_SETTINGS;
   guildCache.set(guildId, { at: now, value });
   return value;
+}
+
+/** Load every server's settings in one query, so chat she doesn't answer never needs the database. */
+export async function warmGuildCache(db: Db, now = Date.now()): Promise<void> {
+  const rows = await db.select({ id: guilds.id, settings: settingsColumns }).from(guilds).where(isNull(guilds.leftAt));
+  for (const r of rows) guildCache.set(r.id, { at: now, value: r.settings });
 }
 
 export function clearGuildCache(guildId?: string): void {
@@ -139,13 +146,15 @@ export async function updateGuildSettings(db: Db, guildId: string, raw: unknown)
 export interface ServerSettings {
   settings: ReplySettings;
   announceChannelId: string | null;
+  /** Members with this role may use `/zerotwo` too. */
+  managerRoleId: string | null;
   channels: GuildChannel[];
 }
 
-/** Fresh from the database (not the bot's cache), for `/zerotwo settings`. Null = not synced yet. */
+/** Fresh from the database (not the bot's cache), for `/zerotwo`. Null = not synced yet. */
 export async function getServerSettings(db: Db, guildId: string): Promise<ServerSettings | null> {
   const [row] = await db
-    .select({ settings: settingsColumns, announceChannelId: guilds.announceChannelId, channels: guilds.channels })
+    .select({ settings: settingsColumns, announceChannelId: guilds.announceChannelId, managerRoleId: guilds.managerRoleId, channels: guilds.channels })
     .from(guilds)
     .where(eq(guilds.id, guildId));
   return row ?? null;
@@ -189,6 +198,29 @@ export async function setAnnounceChannel(db: Db, guildId: string, channelId: str
   }
   await db.update(guilds).set({ announceChannelId: channelId }).where(eq(guilds.id, guildId));
   return { ok: true };
+}
+
+/** Pick (or clear, with null) the role that may use `/zerotwo`. The caller must have checked Manage Server. */
+export async function setManagerRole(db: Db, guildId: string, roleId: string | null): Promise<SettingsWriteResult> {
+  const error = managerRoleError(guildId, roleId);
+  if (error) return { ok: false, error };
+  const rows = await db.update(guilds).set({ managerRoleId: roleId }).where(eq(guilds.id, guildId)).returning({ id: guilds.id });
+  return rows.length ? { ok: true } : { ok: false, error: "That server isn't known yet." };
+}
+
+/** True for one caller per server, ever: that one posts the welcome message. */
+export async function claimWelcome(db: Db, guildId: string): Promise<boolean> {
+  const rows = await db
+    .update(guilds)
+    .set({ welcomedAt: new Date() })
+    .where(and(eq(guilds.id, guildId), isNull(guilds.welcomedAt)))
+    .returning({ id: guilds.id });
+  return rows.length > 0;
+}
+
+/** It couldn't be posted, so the next start may try again. */
+export async function releaseWelcome(db: Db, guildId: string): Promise<void> {
+  await db.update(guilds).set({ welcomedAt: null }).where(eq(guilds.id, guildId));
 }
 
 export interface GuildListRow {

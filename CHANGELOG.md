@@ -7,6 +7,13 @@ How to write a release:
 - Body: short and friendly, written for Discord members (not for developers). Discord formatting works. Max 1600 characters.
 - Anything inside `<!-- … -->` stays here and is never posted.
 
+## 0.9.0 - Show me around
+- Bringing me to a new server? I'll say hello and walk you through the setup: where I talk, where I post news, and a few extras.
+- Already have me? Use `/zerotwo setup` for the same short tour, any time.
+- Server managers can now pick a **mod role**, so mods can use `/zerotwo` too.
+
+<!-- Dev notes: first-time setup. Welcome message once per server (guilds.welcomed_at, existing servers marked in migration 0019), button handled in index.ts so it survives restarts. Access = Manage Server or guilds.manager_role_id, checked on every click in server-menu.ts. Command visible from Manage Messages. -->
+
 ## 0.8.0 - I get what you mean
 - Ask about me or my world in your own words. "What do you like to eat?" works now, you don't have to say the magic word.
 - I still won't spoil the late parts of my story unless you clearly ask. You're welcome~

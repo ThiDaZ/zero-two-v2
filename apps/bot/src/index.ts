@@ -1,9 +1,11 @@
+import { randomBytes } from "node:crypto";
 import { Client, Events, GatewayIntentBits, MessageFlags, Partials, Status } from "discord.js";
 import type { BotPhase } from "@zt/core";
 import { createLoreEmbedderFromEnv, createProviderFromEnv } from "@zt/ai";
-import { pruneAiCalls, pruneQuotaHits, recordAiCall } from "@zt/core";
+import { clearGuildCache, clearLoreCache, pruneAiCalls, pruneQuotaHits, recordAiCall, warmGuildCache } from "@zt/core";
 import { getDb } from "@zt/db";
 import { startAnnouncer } from "./announcer";
+import { BACKSTOP_MS, addJob, nudge, runJobs } from "./background";
 import { announceRelease } from "./release";
 import { commandMap } from "./commands/index";
 import { syncCommands } from "./commands/register";
@@ -13,7 +15,10 @@ import { createMessageHandler } from "./events/messageCreate";
 import { startHealthServer } from "./health";
 import { acquireBotLease, type HeldLease } from "./lease";
 import { startLoreIndexer } from "./lore";
+import { startPersonaJobs } from "./persona";
+import { runSetup } from "./setup";
 import { startBirthdays } from "./touches";
+import { SETUP_BUTTON_ID } from "./welcome";
 
 const client = new Client({
   intents: [
@@ -47,6 +52,8 @@ client.once(Events.ClientReady, (c) => {
   if (env.isPrimary) startBroadcasts(c);
   else console.log("[bot] local copy: release notes, announcements and birthday posts are left to production (BOT_PRIMARY=true turns them on)");
   if (embedder) startLoreIndexer(embedder);
+  startPersonaJobs();
+  if (env.wakeUrl) addJob("settings", () => warmGuildCache(getDb()), BACKSTOP_MS);
   void prune();
   setInterval(prune, DAY_MS).unref();
 });
@@ -63,17 +70,22 @@ registerGuildSync(client);
 client.on(Events.MessageCreate, createMessageHandler(client, provider, embedder));
 
 client.on(Events.InteractionCreate, async (interaction) => {
-  if (!interaction.isChatInputCommand()) return;
-  const command = commandMap.get(interaction.commandName);
-  if (!command) return;
+  const setup = interaction.isButton() && interaction.customId === SETUP_BUTTON_ID;
+  // Other clicks belong to an open menu, which collects them itself.
+  if (!setup && !interaction.isChatInputCommand()) return;
   try {
-    await command.execute(interaction);
+    if (interaction.isButton()) {
+      if (interaction.guildId) await runSetup(interaction, interaction.guildId);
+    } else {
+      await commandMap.get(interaction.commandName)?.execute(interaction);
+    }
   } catch (err) {
-    console.error(`[command:${interaction.commandName}]`, err);
+    console.error(`[command:${interaction.isButton() ? "setup button" : interaction.commandName}]`, err);
     const msg = { content: "Something broke. Boring... try again later.", flags: MessageFlags.Ephemeral } as const;
     if (interaction.replied || interaction.deferred) await interaction.followUp(msg).catch(() => {});
     else await interaction.reply(msg).catch(() => {});
   }
+  nudge();
 });
 
 let stopping = false;
@@ -81,12 +93,20 @@ let lease: HeldLease | null = null;
 let phase: BotPhase = "starting";
 const startedAt = Date.now();
 
+/** The admin saved something: use it now, and look for work. */
+const wakeToken = randomBytes(32).toString("base64url");
+function onWake(): void {
+  clearGuildCache();
+  clearLoreCache();
+  runJobs();
+}
+
 // Up first, so the host sees the port right away (Render web services need it). /live vs /health: see core/health.ts.
 const health = startHealthServer(() => {
   const connected = client.isReady() && client.ws.status === Status.Ready;
   const current: BotPhase = phase === "connecting" && connected ? "connected" : phase === "connecting" && client.isReady() ? "disconnected" : phase;
   return { phase: current, pingMs: connected ? client.ws.ping : null, guilds: client.guilds.cache.size, startedAt };
-});
+}, { token: wakeToken, run: onWake });
 
 /** Disconnect first, then hand the lease to the next instance right away. */
 async function shutdown(code: number): Promise<void> {
@@ -109,7 +129,12 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 // Only one instance may be connected to Discord at a time (see lease.ts).
 // Exit code 1 if we lose it, so the host can restart us as a standby.
 phase = "standby";
-lease = await acquireBotLease({ token: env.token, onLost: () => void shutdown(1), isStopping: () => stopping });
+lease = await acquireBotLease({
+  token: env.token,
+  wake: env.wakeUrl ? { url: env.wakeUrl, token: wakeToken } : null,
+  onLost: () => void shutdown(1),
+  isStopping: () => stopping,
+});
 if (lease && !stopping) {
   phase = "connecting"; // reported as "connected" once the gateway is ready
   await client.login(env.token);

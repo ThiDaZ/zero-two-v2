@@ -8,12 +8,16 @@ import {
   formatAnnouncement,
   formatBackOnline,
   markBackPosted,
+  nextAnnouncementAt,
   recordDelivery,
   type DeliveryPhase,
 } from "@zt/core";
 import { getDb, type Announcement } from "@zt/db";
+import { BACKSTOP_MS, addJob } from "./background";
+import { env } from "./env";
 
 const POLL_MS = 15_000;
+const RETRY_MS = 5 * 60_000;
 /** Pause between servers: well under Discord's rate limits. */
 const SEND_GAP_MS = 1200;
 /** After startup, before posting "back online": let the gateway and server cache settle. */
@@ -75,29 +79,11 @@ async function deliver(client: Client<true>, a: Announcement, phase: DeliveryPha
 
 /**
  * Delivers announcements written in the admin (it can't reach Discord itself, so
- * it leaves them in the database). Polls for due ones, and once after startup posts
+ * it leaves them in the database). Posts due ones, and once after startup posts
  * "back online" for maintenance notices if a new version is now running.
  */
 export function startAnnouncer(client: Client<true>, opts: { startedAt: Date; commit: string | null }): void {
   const db = getDb();
-  let busy = false;
-
-  const tick = async () => {
-    if (busy) return;
-    busy = true;
-    try {
-      for (const a of await claimDueAnnouncements(db)) {
-        const r = await deliver(client, a, "main");
-        await finishAnnouncement(db, a.id, opts.commit);
-        console.log(`[announce] #${a.id} "${a.title}": sent to ${r.sent} server(s)${r.failed ? `, ${r.failed} failed` : ""}`);
-      }
-    } catch (err) {
-      console.error("[announce] delivery failed, will retry:", msg(err));
-    } finally {
-      busy = false;
-    }
-  };
-
   setTimeout(async () => {
     try {
       for (const a of await dueBackOnline(db, opts)) {
@@ -110,6 +96,22 @@ export function startAnnouncer(client: Client<true>, opts: { startedAt: Date; co
     }
   }, BACK_ONLINE_DELAY_MS).unref();
 
-  void tick();
-  setInterval(() => void tick(), POLL_MS).unref();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const go = addJob("announce", async () => {
+    clearTimeout(timer);
+    let next: number | null = null;
+    try {
+      for (const a of await claimDueAnnouncements(db)) {
+        const r = await deliver(client, a, "main");
+        await finishAnnouncement(db, a.id, opts.commit);
+        console.log(`[announce] #${a.id} "${a.title}": sent to ${r.sent} server(s)${r.failed ? `, ${r.failed} failed` : ""}`);
+      }
+      next = (await nextAnnouncementAt(db))?.getTime() ?? null;
+    } catch (err) {
+      console.error("[announce] delivery failed, will retry:", msg(err));
+      next = Date.now() + RETRY_MS;
+    }
+    // Later than the next regular run: that one sets the timer.
+    if (env.wakeUrl && next !== null && next - Date.now() < BACKSTOP_MS) timer = setTimeout(() => void go(), Math.max(1000, next - Date.now()));
+  }, POLL_MS);
 }

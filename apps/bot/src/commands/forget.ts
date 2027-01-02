@@ -36,24 +36,33 @@ export const forgetCommand: SlashCommand = {
       withResponse: true,
     });
 
-    try {
-      const click = await prompt.resource!.message!.awaitMessageComponent({
+    const click = await prompt
+      .resource!.message!.awaitMessageComponent({
         componentType: ComponentType.Button,
         filter: (i) => i.user.id === interaction.user.id,
         time: 30_000,
-      });
+      })
+      .catch(() => null);
+    if (!click) {
+      await interaction.editReply({ content: "Timed out, nothing was deleted.", components: [] });
+      return;
+    }
+    await click.deferUpdate();
 
-      if (click.customId !== "forget:confirm") {
-        await click.update({ content: "Cancelled. She still remembers you~", components: [] });
-        return;
-      }
+    if (click.customId !== "forget:confirm") {
+      await click.editReply({ content: "Cancelled. She still remembers you~", components: [] });
+      return;
+    }
 
+    try {
       const db = getDb();
       await upsertUser(db, { id: interaction.user.id, username: interaction.user.username, displayName: interaction.user.globalName });
       await forgetUser(db, interaction.user.id, { resetAffection });
-      await click.update({ content: "Done. ...Who are you again? 😏", components: [] });
-    } catch {
-      await interaction.editReply({ content: "Timed out, nothing was deleted.", components: [] });
+    } catch (err) {
+      console.error("[command:forget]", err instanceof Error ? err.name : "failed");
+      await click.editReply({ content: "Something broke, so I may still remember you. Try again in a bit.", components: [] });
+      return;
     }
+    await click.editReply({ content: "Done. ...Who are you again? 😏", components: [] });
   },
 };

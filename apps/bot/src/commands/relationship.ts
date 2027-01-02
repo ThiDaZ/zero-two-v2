@@ -16,6 +16,7 @@ export const relationshipCommand: SlashCommand = {
       return;
     }
 
+    await interaction.deferReply(); // the database may need a moment to wake up
     const { user, facts } = await getChatContext(getDb(), {
       id: target.id,
       username: target.username,
@@ -33,6 +34,6 @@ export const relationshipCommand: SlashCommand = {
         { name: "Things she remembers", value: String(facts.length), inline: true },
       );
 
-    await interaction.reply({ embeds: [embed] });
+    await interaction.editReply({ embeds: [embed] });
   },
 };

@@ -127,6 +127,27 @@
       "when": 1798131378069,
       "tag": "0017_life_touches",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798291113498,
+      "tag": "0018_persona_editor",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798447956271,
+      "tag": "0019_server_setup",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798464161829,
+      "tag": "0020_bot_wake",
+      "breakpoints": true
     }
   ]
 }

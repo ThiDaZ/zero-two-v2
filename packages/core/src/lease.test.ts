@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@zt/db";
-import { botIdFromToken, claimLease, getLease, releaseLease } from "./lease";
+import { TAKE_OVER_AFTER_MS, botIdFromToken, claimLease, getLease, mayTakeOver, releaseLease, wakeTargets } from "./lease";
 import { createTestDb } from "./test-db";
 
 const t0 = new Date("2026-12-18T10:00:00Z");
@@ -50,6 +50,38 @@ describe("bot lease", () => {
   it("racing claims: exactly one wins", async () => {
     const wins = await Promise.all(["a", "b", "c", "d"].map((h) => claimLease(db, { key: "race", holder: h, now: at(0) })));
     expect(wins.filter(Boolean)).toHaveLength(1);
+  });
+});
+
+describe("sleepy lease", () => {
+  const old = "render:srv-abc123-hibernate-7c9d-t1";
+  const q = { host: "render:srv-abc123-hibernate-88aa-t2", serviceId: "srv-abc123", holderHost: old, waitedMs: 0 };
+
+  it("takes over only when Render guarantees the holder is gone", () => {
+    expect(mayTakeOver(q)).toBe(false);
+    expect(mayTakeOver({ ...q, waitedMs: TAKE_OVER_AFTER_MS })).toBe(true);
+    expect(mayTakeOver({ ...q, host: old })).toBe(true); // same instance, so our own dead process
+    for (const holderHost of ["laptop", null, "render:srv-abc1234-x", "render:srv-other-x"]) {
+      expect(mayTakeOver({ ...q, holderHost, waitedMs: TAKE_OVER_AFTER_MS * 10 })).toBe(false);
+    }
+    expect(mayTakeOver({ ...q, serviceId: undefined, waitedMs: TAKE_OVER_AFTER_MS * 10 })).toBe(false);
+  });
+
+  it("takes over from the named holder only, and the old one finds out", async () => {
+    const db = await createTestDb();
+    const wake = { url: "https://bot.example/wake", token: "t1" };
+    await claimLease(db, { key: "s", holder: "a", ttlMs: 3_600_000, wake, now: at(0) });
+    expect(await wakeTargets(db, at(10))).toEqual([wake]);
+    expect(await claimLease(db, { key: "s", holder: "b", takeOverFrom: "someone-else", now: at(10) })).toBe(false);
+    expect(await claimLease(db, { key: "s", holder: "b", takeOverFrom: "a", now: at(10) })).toBe(true);
+    expect(await claimLease(db, { key: "s", holder: "a", now: at(11) })).toBe(false);
+    expect(await wakeTargets(db, at(12))).toEqual([]); // the new holder polls
+  });
+
+  it("an expired lease isn't woken", async () => {
+    const db = await createTestDb();
+    await claimLease(db, { key: "s", holder: "a", wake: { url: "https://bot.example/wake", token: "t" }, now: at(0) });
+    expect(await wakeTargets(db, at(60))).toEqual([]);
   });
 });
 

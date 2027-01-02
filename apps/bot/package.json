@@ -18,7 +18,7 @@
     "@zt/config": "workspace:*",
     "@zt/core": "workspace:*",
     "@zt/db": "workspace:*",
-    "discord.js": "^14.28.1",
+    "discord.js": "^14.29.0",
     "tsx": "^4.23.16"
   },
   "devDependencies": {
